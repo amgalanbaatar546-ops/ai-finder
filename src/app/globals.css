@@ -1,26 +1,393 @@
 @import "tailwindcss";
 
+/* -----------------------------------------------------------------------------
+ * Design system
+ * -----------------------------------------------------------------------------
+ * Tokens, not values. Components reference semantic names (`bg-surface`,
+ * `text-muted-foreground`) and never a raw hex, so the entire product can be
+ * re-themed — or given a high-contrast mode — from this file alone.
+ *
+ * Colour is expressed in OKLCH. Unlike HSL it is perceptually uniform: two
+ * colours sharing a lightness value genuinely look equally bright, which is
+ * what makes a dark theme derivable from a light one rather than hand-tuned
+ * twice. The brand hexes remain the source of truth: #2563EB primary,
+ * #06B6D4 accent, #22C55E success, #F59E0B warning, #EF4444 danger, on a
+ * slate neutral ramp.
+ * ---------------------------------------------------------------------------*/
+
+/* `next-themes` toggles the `.dark` class on <html>. */
+@custom-variant dark (&:is(.dark *));
+
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --radius: 0.75rem;
+
+  /* Surfaces — near-white, never pure white. Pure white beside a shadow reads
+     as cheap; a trace of blue keeps the palette cool and premium. */
+  --background: oklch(0.994 0.001 250);
+  --foreground: oklch(0.208 0.042 265.755);
+
+  --surface: oklch(1 0 0);
+  --surface-foreground: oklch(0.208 0.042 265.755);
+  --surface-muted: oklch(0.984 0.003 247.858);
+
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.208 0.042 265.755);
+
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.208 0.042 265.755);
+
+  /* Brand #2563EB */
+  --primary: oklch(0.546 0.215 262.881);
+  --primary-foreground: oklch(0.984 0.003 247.858);
+  --primary-soft: oklch(0.932 0.043 264.052);
+
+  /* Accent #06B6D4 */
+  --accent: oklch(0.715 0.143 215.221);
+  --accent-foreground: oklch(0.208 0.042 265.755);
+  --accent-soft: oklch(0.951 0.032 212.294);
+
+  --secondary: oklch(0.968 0.007 247.896);
+  --secondary-foreground: oklch(0.279 0.041 260.031);
+
+  --muted: oklch(0.968 0.007 247.896);
+  --muted-foreground: oklch(0.554 0.046 257.417);
+
+  /* Success #22C55E · Warning #F59E0B · Danger #EF4444 */
+  --success: oklch(0.723 0.192 149.579);
+  --success-foreground: oklch(0.982 0.018 155.826);
+  --warning: oklch(0.769 0.188 70.08);
+  --warning-foreground: oklch(0.279 0.077 45.635);
+  --destructive: oklch(0.637 0.237 25.331);
+  --destructive-foreground: oklch(0.971 0.013 17.38);
+
+  --border: oklch(0.929 0.013 255.508);
+  --input: oklch(0.929 0.013 255.508);
+  --ring: oklch(0.546 0.215 262.881);
+
+  /* Glassmorphism — used sparingly: the sticky header and floating panels
+     only, where a real backdrop exists to refract. */
+  --glass-background: oklch(1 0 0 / 0.72);
+  --glass-border: oklch(1 0 0 / 0.5);
+
+  /* Layered shadows. A single large blur reads flat; stacking a tight contact
+     shadow under a wide ambient one is what makes an element feel lifted. */
+  --shadow-subtle: 0 1px 2px 0 oklch(0.208 0.042 265.755 / 0.04);
+  --shadow-soft:
+    0 1px 2px 0 oklch(0.208 0.042 265.755 / 0.04), 0 4px 12px -2px oklch(0.208 0.042 265.755 / 0.06);
+  --shadow-lifted:
+    0 2px 4px -1px oklch(0.208 0.042 265.755 / 0.05),
+    0 12px 32px -8px oklch(0.208 0.042 265.755 / 0.12);
+  --shadow-floating:
+    0 4px 8px -2px oklch(0.208 0.042 265.755 / 0.06),
+    0 24px 56px -12px oklch(0.208 0.042 265.755 / 0.18);
+  --shadow-glow:
+    0 0 0 1px oklch(0.546 0.215 262.881 / 0.1), 0 8px 32px -8px oklch(0.546 0.215 262.881 / 0.35);
+}
+
+.dark {
+  --background: oklch(0.169 0.031 264.665);
+  --foreground: oklch(0.968 0.007 247.896);
+
+  --surface: oklch(0.208 0.042 265.755);
+  --surface-foreground: oklch(0.968 0.007 247.896);
+  --surface-muted: oklch(0.239 0.038 265.1);
+
+  --card: oklch(0.208 0.042 265.755);
+  --card-foreground: oklch(0.968 0.007 247.896);
+
+  --popover: oklch(0.219 0.04 265.4);
+  --popover-foreground: oklch(0.968 0.007 247.896);
+
+  /* Lifted and slightly desaturated: the light-mode blue vibrates painfully
+     against a dark surface at full chroma. */
+  --primary: oklch(0.623 0.188 259.813);
+  --primary-foreground: oklch(0.129 0.042 264.695);
+  --primary-soft: oklch(0.312 0.09 264.1);
+
+  --accent: oklch(0.789 0.134 211.53);
+  --accent-foreground: oklch(0.129 0.042 264.695);
+  --accent-soft: oklch(0.303 0.06 216.5);
+
+  --secondary: oklch(0.279 0.041 260.031);
+  --secondary-foreground: oklch(0.968 0.007 247.896);
+
+  --muted: oklch(0.279 0.041 260.031);
+  --muted-foreground: oklch(0.704 0.04 256.788);
+
+  --success: oklch(0.792 0.209 151.711);
+  --success-foreground: oklch(0.266 0.065 152.934);
+  --warning: oklch(0.828 0.189 84.429);
+  --warning-foreground: oklch(0.279 0.077 45.635);
+  --destructive: oklch(0.704 0.191 22.216);
+  --destructive-foreground: oklch(0.971 0.013 17.38);
+
+  --border: oklch(1 0 0 / 0.1);
+  --input: oklch(1 0 0 / 0.14);
+  --ring: oklch(0.623 0.188 259.813);
+
+  --glass-background: oklch(0.208 0.042 265.755 / 0.72);
+  --glass-border: oklch(1 0 0 / 0.08);
+
+  --shadow-subtle: 0 1px 2px 0 oklch(0 0 0 / 0.3);
+  --shadow-soft: 0 1px 2px 0 oklch(0 0 0 / 0.3), 0 4px 12px -2px oklch(0 0 0 / 0.4);
+  --shadow-lifted: 0 2px 4px -1px oklch(0 0 0 / 0.4), 0 12px 32px -8px oklch(0 0 0 / 0.5);
+  --shadow-floating: 0 4px 8px -2px oklch(0 0 0 / 0.4), 0 24px 56px -12px oklch(0 0 0 / 0.6);
+  --shadow-glow:
+    0 0 0 1px oklch(0.623 0.188 259.813 / 0.2), 0 8px 32px -8px oklch(0.623 0.188 259.813 / 0.45);
 }
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --color-surface: var(--surface);
+  --color-surface-foreground: var(--surface-foreground);
+  --color-surface-muted: var(--surface-muted);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary-soft: var(--primary-soft);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent-soft: var(--accent-soft);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-success: var(--success);
+  --color-success-foreground: var(--success-foreground);
+  --color-warning: var(--warning);
+  --color-warning-foreground: var(--warning-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+
+  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, monospace;
+
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+  --radius-2xl: calc(var(--radius) + 12px);
+  --radius-3xl: calc(var(--radius) + 20px);
+
+  --shadow-subtle: var(--shadow-subtle);
+  --shadow-soft: var(--shadow-soft);
+  --shadow-lifted: var(--shadow-lifted);
+  --shadow-floating: var(--shadow-floating);
+  --shadow-glow: var(--shadow-glow);
+
+  /* Motion. Durations stay under 400ms — slower reads as lag, not polish —
+     and easings are asymmetric so movement decelerates into place the way
+     physical objects do. */
+  --ease-out-quint: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+
+  --animate-fade-in: fade-in 0.5s var(--ease-out-quint) both;
+  --animate-fade-up: fade-up 0.6s var(--ease-out-quint) both;
+  --animate-scale-in: scale-in 0.2s var(--ease-out-quint) both;
+  --animate-accordion-down: accordion-down 0.25s var(--ease-out-quint);
+  --animate-accordion-up: accordion-up 0.2s var(--ease-out-quint);
+  --animate-marquee: marquee 45s linear infinite;
+  --animate-shimmer: shimmer 2s linear infinite;
+  --animate-pulse-ring: pulse-ring 2.5s var(--ease-out-quint) infinite;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
   }
 }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+@keyframes fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes scale-in {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes accordion-down {
+  from {
+    height: 0;
+    opacity: 0;
+  }
+  to {
+    height: var(--radix-accordion-content-height);
+    opacity: 1;
+  }
+}
+
+@keyframes accordion-up {
+  from {
+    height: var(--radix-accordion-content-height);
+    opacity: 1;
+  }
+  to {
+    height: 0;
+    opacity: 0;
+  }
+}
+
+@keyframes marquee {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(-50%);
+  }
+}
+
+@keyframes shimmer {
+  from {
+    background-position: -200% 0;
+  }
+  to {
+    background-position: 200% 0;
+  }
+}
+
+@keyframes pulse-ring {
+  0% {
+    transform: scale(0.95);
+    opacity: 0.5;
+  }
+  70% {
+    transform: scale(1.25);
+    opacity: 0;
+  }
+  100% {
+    transform: scale(1.25);
+    opacity: 0;
+  }
+}
+
+@layer base {
+  * {
+    border-color: var(--border);
+  }
+
+  html {
+    scroll-behavior: smooth;
+    /* Sticky-header height, so an anchor link does not park its target
+       underneath the header. */
+    scroll-padding-top: 5rem;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  body {
+    background-color: var(--background);
+    color: var(--foreground);
+    font-family: var(--font-sans);
+    /* `cv11` gives Geist a single-storey lowercase g; `ss01` tightens the
+       numerals, which matters on a page that is mostly prices. */
+    font-feature-settings: "cv11", "ss01";
+    text-rendering: optimizeLegibility;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  /* A visible focus ring is not optional. It is styled, never removed. */
+  :focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+
+  ::selection {
+    background-color: var(--primary-soft);
+    color: var(--foreground);
+  }
+
+  /* Tabular figures wherever a price or quantity is rendered, so digits do not
+     shift horizontally as a value updates. */
+  th,
+  td,
+  [data-numeric] {
+    font-variant-numeric: tabular-nums;
+  }
+
+  ::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  ::-webkit-scrollbar-thumb {
+    background-color: var(--border);
+    border: 3px solid transparent;
+    border-radius: 9999px;
+    background-clip: content-box;
+  }
+
+  ::-webkit-scrollbar-thumb:hover {
+    background-color: var(--muted-foreground);
+  }
+
+  /* Respect the OS setting. Vestibular disorders are not an edge case. */
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+}
+
+/* -----------------------------------------------------------------------------
+ * Custom utilities
+ * ---------------------------------------------------------------------------*/
+
+@utility glass {
+  background-color: var(--glass-background);
+  backdrop-filter: blur(20px) saturate(180%);
+  -webkit-backdrop-filter: blur(20px) saturate(180%);
+  border-color: var(--glass-border);
+}
+
+@utility text-gradient {
+  background-image: linear-gradient(135deg, var(--primary) 0%, var(--accent) 100%);
+  background-clip: text;
+  -webkit-background-clip: text;
+  color: transparent;
+}
+
+/* Fades a scrolling strip out at both edges instead of clipping it hard. */
+@utility mask-fade-x {
+  mask-image: linear-gradient(to right, transparent, black 12%, black 88%, transparent);
+  -webkit-mask-image: linear-gradient(to right, transparent, black 12%, black 88%, transparent);
+}
+
+@utility bg-grid {
+  background-image:
+    linear-gradient(to right, var(--border) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--border) 1px, transparent 1px);
+  background-size: 64px 64px;
 }

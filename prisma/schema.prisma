@@ -1,0 +1,1443 @@
+// =============================================================================
+// AI Shopping Finder — Prisma schema
+// =============================================================================
+// Design notes
+// -----------------------------------------------------------------------------
+// Identifiers
+//   Every row uses a UUIDv7 primary key stored as a native Postgres `uuid`
+//   (16 bytes, not 26-char text). UUIDv7 is time-ordered, so inserts append to
+//   the right edge of the B-tree instead of scattering random pages. That gives
+//   us ULID-style locality with a standard column type Neon, BI tools and
+//   Postgres logical replication all understand natively.
+//
+// Money
+//   All monetary values are `Decimal` mapped to Postgres `numeric` — never
+//   float. Prices use scale 4 because marketplaces such as AliExpress quote
+//   sub-cent unit prices and FX conversion needs headroom before rounding.
+//   Rates use scale 8. Percentages are stored as fractions (0.1000 == 10%).
+//   `Prisma.Decimal` is not serialisable across the RSC boundary, so the DTO
+//   mappers in `src/repositories/**/*.mapper.ts` convert at the edge.
+//
+// Normalisation for comparison
+//   Marketplace prices arrive in ~10 currencies. Every row therefore also
+//   stores `priceUsd`, computed at ingest against a pinned FX rate, so
+//   "cheapest worldwide" is a single indexed sort rather than an N-way
+//   conversion at query time.
+//
+// Order immutability
+//   Orders snapshot title / URL / price / FX rate at submission. A marketplace
+//   changing its listing tomorrow must never mutate what a customer agreed to.
+//
+// Soft delete
+//   Rows carrying user-authored or legally-retained content use `deletedAt`.
+//   Prisma has no global soft-delete filter, which is precisely why all reads
+//   go through the repository layer — `BaseRepository` applies the predicate so
+//   no caller can forget it.
+//
+// Audit
+//   `AuditLog` deliberately has NO foreign key to User. Audit history must
+//   survive the subject of the audit.
+// =============================================================================
+
+generator client {
+  provider      = "prisma-client-js"
+  // `linux-musl-openssl-3.0.x` is required by the Alpine-based Docker image.
+  binaryTargets = ["native", "linux-musl-openssl-3.0.x"]
+}
+
+datasource db {
+  provider  = "postgresql"
+  // Pooled (PgBouncer) connection for application queries.
+  url       = env("DATABASE_URL")
+  // Direct connection for migrations, which need session-level state.
+  directUrl = env("DATABASE_URL_UNPOOLED")
+}
+
+// =============================================================================
+// ENUMS
+// =============================================================================
+
+enum UserRole {
+  CUSTOMER
+  STAFF
+  ADMIN
+}
+
+enum UserStatus {
+  ACTIVE
+  SUSPENDED
+  BANNED
+}
+
+enum MembershipTier {
+  FREE
+  PLUS
+  PRO
+}
+
+enum Locale {
+  EN
+  MN
+}
+
+/// Where a binary asset physically lives. Lets us migrate storage providers
+/// without rewriting rows or breaking existing URLs.
+enum AssetProvider {
+  UPLOADTHING
+  VERCEL_BLOB
+  S3
+  EXTERNAL
+}
+
+enum ImageAnalysisStatus {
+  PENDING
+  PROCESSING
+  COMPLETED
+  FAILED
+}
+
+/// Concrete implementations of `AIProvider` (see src/providers/ai).
+enum AiProviderKind {
+  OPENAI
+  GEMINI
+  ANTHROPIC
+  AZURE_OPENAI
+}
+
+enum SearchSource {
+  IMAGE_UPLOAD
+  TEXT_QUERY
+  URL_PASTE
+}
+
+enum SearchStatus {
+  PENDING
+  ANALYSING
+  SEARCHING
+  COMPLETED
+  FAILED
+}
+
+enum ProductCondition {
+  NEW
+  OPEN_BOX
+  REFURBISHED
+  USED
+  UNKNOWN
+}
+
+enum MarketplaceSlug {
+  AMAZON
+  EBAY
+  ALIEXPRESS
+  TEMU
+  TAOBAO
+  TMALL
+  ALIBABA
+  ALIBABA_1688
+  JD
+  RAKUTEN
+  SHOPEE
+  WALMART
+  MONGOLIAN_LOCAL
+  OTHER
+}
+
+/// Honest, queryable record of how far each marketplace integration actually
+/// goes. `PENDING_INTEGRATION` means the adapter interface exists but no
+/// official API is wired — the UI reads this to avoid promising live data.
+enum AdapterStatus {
+  IMPLEMENTED
+  PENDING_INTEGRATION
+  UNAVAILABLE
+}
+
+enum Availability {
+  IN_STOCK
+  LOW_STOCK
+  OUT_OF_STOCK
+  PREORDER
+  BACKORDER
+  UNKNOWN
+}
+
+enum ShippingMethod {
+  AIR_EXPRESS
+  AIR_STANDARD
+  SEA_FREIGHT
+  RAIL_FREIGHT
+  ROAD_FREIGHT
+}
+
+enum OrderStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  WAITING_PAYMENT
+  PURCHASED
+  WAREHOUSE
+  INTERNATIONAL_SHIPPING
+  CUSTOMS_CLEARANCE
+  DOMESTIC_DELIVERY
+  COMPLETED
+  CANCELLED
+  REFUNDED
+}
+
+enum PaymentStatus {
+  UNPAID
+  PARTIALLY_PAID
+  PAID
+  REFUNDED
+  FAILED
+}
+
+enum AddressType {
+  SHIPPING
+  BILLING
+}
+
+enum NotificationChannel {
+  IN_APP
+  EMAIL
+  PUSH
+  SMS
+}
+
+enum NotificationType {
+  WELCOME
+  EMAIL_VERIFICATION
+  ORDER_SUBMITTED
+  ORDER_APPROVED
+  ORDER_REJECTED
+  PAYMENT_REQUESTED
+  ORDER_PURCHASED
+  ORDER_SHIPPED
+  ORDER_CUSTOMS
+  ORDER_OUT_FOR_DELIVERY
+  ORDER_DELIVERED
+  ORDER_CANCELLED
+  PRICE_DROP
+  BACK_IN_STOCK
+  SUPPORT_REPLY
+  SYSTEM_ANNOUNCEMENT
+}
+
+enum NotificationStatus {
+  QUEUED
+  SENT
+  DELIVERED
+  FAILED
+}
+
+enum PriceAlertKind {
+  PRICE_DROP
+  RESTOCK
+}
+
+enum PriceAlertStatus {
+  ACTIVE
+  TRIGGERED
+  PAUSED
+  CANCELLED
+}
+
+enum DiscountType {
+  PERCENTAGE
+  FIXED_AMOUNT
+  FREE_SERVICE_FEE
+}
+
+enum CouponStatus {
+  SCHEDULED
+  ACTIVE
+  EXPIRED
+  DISABLED
+}
+
+enum ProductRelationKind {
+  SIMILAR
+  RELATED
+  ALTERNATIVE
+  CHEAPER_ALTERNATIVE
+}
+
+enum TicketStatus {
+  OPEN
+  PENDING
+  RESOLVED
+  CLOSED
+}
+
+enum TicketPriority {
+  LOW
+  NORMAL
+  HIGH
+  URGENT
+}
+
+enum ActorType {
+  USER
+  STAFF
+  SYSTEM
+  WEBHOOK
+}
+
+enum AuditAction {
+  CREATE
+  UPDATE
+  DELETE
+  SOFT_DELETE
+  RESTORE
+  LOGIN
+  LOGOUT
+  APPROVE
+  REJECT
+  STATUS_CHANGE
+  PURCHASE
+  REFUND
+  EXPORT
+  IMPERSONATE
+  SETTING_CHANGE
+}
+
+enum SettingValueType {
+  STRING
+  NUMBER
+  BOOLEAN
+  JSON
+}
+
+// =============================================================================
+// IDENTITY & ACCESS
+// =============================================================================
+
+model User {
+  id            String    @id @default(uuid(7)) @db.Uuid
+  name          String?
+  email         String    @unique
+  emailVerified DateTime?
+  image         String?
+
+  /// E.164. Nullable and unique — Postgres permits many NULLs in a unique index.
+  phone String? @unique
+
+  role           UserRole       @default(CUSTOMER)
+  status         UserStatus     @default(ACTIVE)
+  membershipTier MembershipTier @default(FREE)
+
+  membershipStartedAt DateTime?
+  membershipExpiresAt DateTime?
+
+  locale            Locale @default(EN)
+  preferredCurrency String @default("MNT") @db.Char(3)
+
+  marketingOptIn Boolean @default(false)
+  notifyByEmail  Boolean @default(true)
+  notifyInApp    Boolean @default(true)
+  notifyByPush   Boolean @default(false)
+
+  lastLoginAt     DateTime?
+  /// Truncated SHA-256 of the last-seen IP. Never store raw IPs.
+  lastLoginIpHash String?
+
+  accounts          Account[]
+  sessions          Session[]
+  images            UploadedImage[]
+  searches          SearchQuery[]
+  addresses         Address[]
+  orders            Order[]            @relation("OrderCustomer")
+  handledOrders     Order[]            @relation("OrderHandler")
+  trackingEvents    TrackingEvent[]    @relation("TrackingEventAuthor")
+  notifications     Notification[]
+  wishlists         Wishlist[]
+  priceAlerts       PriceAlert[]
+  couponRedemptions CouponRedemption[]
+  createdCoupons    Coupon[]           @relation("CouponCreator")
+  updatedSettings   Setting[]          @relation("SettingEditor")
+  supportTickets    SupportTicket[]    @relation("TicketRequester")
+  assignedTickets   SupportTicket[]    @relation("TicketAssignee")
+  supportMessages   SupportMessage[]   @relation("SupportMessageAuthor")
+
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  deletedAt DateTime?
+
+  @@index([role, status])
+  @@index([membershipTier, membershipExpiresAt])
+  @@index([deletedAt])
+  @@index([createdAt])
+}
+
+/// Auth.js OAuth account link. Column names are snake_case because the
+/// Auth.js Prisma adapter writes raw provider token fields under those keys.
+model Account {
+  id                       String  @id @default(uuid(7)) @db.Uuid
+  userId                   String  @db.Uuid
+  type                     String
+  provider                 String
+  providerAccountId        String
+  refresh_token            String? @db.Text
+  access_token             String? @db.Text
+  expires_at               Int?
+  refresh_token_expires_in Int?
+  token_type               String?
+  scope                    String?
+  id_token                 String? @db.Text
+  session_state            String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([provider, providerAccountId])
+  @@index([userId])
+}
+
+/// Database-backed session. Chosen over JWT so an admin can revoke access
+/// instantly — see the note in `src/lib/auth/config.ts`.
+model Session {
+  id           String   @id @default(uuid(7)) @db.Uuid
+  sessionToken String   @unique
+  userId       String   @db.Uuid
+  expires      DateTime
+
+  /// Diagnostics for the "active sessions" panel in account settings.
+  userAgent String?
+  ipHash    String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([userId])
+  @@index([expires])
+}
+
+/// Magic-link / email-verification token. Shape is dictated by Auth.js.
+model VerificationToken {
+  identifier String
+  token      String   @unique
+  expires    DateTime
+
+  createdAt DateTime @default(now())
+
+  @@unique([identifier, token])
+  @@index([expires])
+}
+
+// =============================================================================
+// REFERENCE DATA
+// =============================================================================
+
+model Currency {
+  code          String  @id @db.Char(3)
+  name          String
+  symbol        String
+  /// ISO 4217 minor-unit count. MNT and JPY are 0; USD is 2.
+  decimalDigits Int     @default(2)
+  isActive      Boolean @default(true)
+  sortOrder     Int     @default(0)
+
+  countries  Country[]
+  baseRates  ExchangeRate[] @relation("ExchangeRateBase")
+  quoteRates ExchangeRate[] @relation("ExchangeRateQuote")
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([isActive, sortOrder])
+}
+
+/// Append-only FX history. The price engine pins the rate it used onto every
+/// quote and order so a recalculation months later is reproducible.
+model ExchangeRate {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  baseCode  String   @db.Char(3)
+  quoteCode String   @db.Char(3)
+  rate      Decimal  @db.Decimal(18, 8)
+  source    String
+  fetchedAt DateTime
+
+  base  Currency @relation("ExchangeRateBase", fields: [baseCode], references: [code], onDelete: Restrict)
+  quote Currency @relation("ExchangeRateQuote", fields: [quoteCode], references: [code], onDelete: Restrict)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([baseCode, quoteCode, fetchedAt])
+  @@index([baseCode, quoteCode, fetchedAt(sort: Desc)])
+}
+
+model Country {
+  code         String  @id @db.Char(2)
+  name         String
+  nativeName   String?
+  currencyCode String  @db.Char(3)
+  callingCode  String?
+  region       String?
+  flagEmoji    String?
+
+  /// True where we can buy from (source markets).
+  isSourceMarket Boolean @default(false)
+  /// True where we can deliver to. Mongolia only, for now.
+  isDestination  Boolean @default(false)
+  isActive       Boolean @default(true)
+
+  currency     Currency       @relation(fields: [currencyCode], references: [code], onDelete: Restrict)
+  marketplaces Marketplace[]
+  warehouses   Warehouse[]
+  addresses    Address[]
+  originRates  ShippingRate[] @relation("ShippingRateOrigin")
+  destRates    ShippingRate[] @relation("ShippingRateDestination")
+  customsRules CustomsRule[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([isSourceMarket, isActive])
+  @@index([isDestination, isActive])
+}
+
+/// Registry that drives the marketplace provider pattern. Adding a marketplace
+/// is a row plus an adapter class — never a schema change.
+model Marketplace {
+  id          String          @id @default(uuid(7)) @db.Uuid
+  slug        MarketplaceSlug @unique
+  name        String
+  countryCode String          @db.Char(2)
+  websiteUrl  String
+  logoUrl     String?
+
+  isEnabled       Boolean       @default(true)
+  /// Whether a *public, official* product-search API exists at all.
+  hasOfficialApi  Boolean       @default(false)
+  adapterStatus   AdapterStatus @default(PENDING_INTEGRATION)
+  /// Days between our purchase and the goods reaching the origin warehouse.
+  handlingDaysMin Int           @default(1)
+  handlingDaysMax Int           @default(5)
+  /// 0.00–5.00 editorial trust score surfaced in comparison cards.
+  trustScore      Decimal       @default(0) @db.Decimal(3, 2)
+  sortOrder       Int           @default(0)
+
+  country            Country             @relation(fields: [countryCode], references: [code], onDelete: Restrict)
+  results            MarketplaceResult[]
+  priceSnapshots     PriceSnapshot[]
+  orderItems         OrderItem[]
+  preferredForOrders Order[]             @relation("OrderPreferredMarketplace")
+  priceAlerts        PriceAlert[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([isEnabled, sortOrder])
+  @@index([countryCode])
+}
+
+model Warehouse {
+  id           String  @id @default(uuid(7)) @db.Uuid
+  code         String  @unique
+  name         String
+  countryCode  String  @db.Char(2)
+  city         String
+  addressLine1 String
+  addressLine2 String?
+  postalCode   String?
+  contactPhone String?
+  isActive     Boolean @default(true)
+
+  country Country @relation(fields: [countryCode], references: [code], onDelete: Restrict)
+  orders  Order[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([countryCode, isActive])
+}
+
+/// Weight-banded freight tariff. Resolution order is `priority` DESC, so a
+/// specific lane can override a catch-all without deleting it.
+model ShippingRate {
+  id                     String         @id @default(uuid(7)) @db.Uuid
+  originCountryCode      String         @db.Char(2)
+  destinationCountryCode String         @db.Char(2)
+  method                 ShippingMethod
+
+  minWeightKg       Decimal @db.Decimal(10, 3)
+  maxWeightKg       Decimal @db.Decimal(10, 3)
+  baseFee           Decimal @db.Decimal(14, 4)
+  pricePerKg        Decimal @db.Decimal(14, 4)
+  /// Volumetric divisor (cm³ per kg) for dimensional-weight billing; 5000 air.
+  volumetricDivisor Int     @default(5000)
+
+  minTransitDays Int
+  maxTransitDays Int
+  currencyCode   String  @db.Char(3)
+  isActive       Boolean @default(true)
+  priority       Int     @default(0)
+
+  origin      Country @relation("ShippingRateOrigin", fields: [originCountryCode], references: [code], onDelete: Restrict)
+  destination Country @relation("ShippingRateDestination", fields: [destinationCountryCode], references: [code], onDelete: Restrict)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([originCountryCode, destinationCountryCode, method, isActive])
+  @@index([priority(sort: Desc)])
+}
+
+/// Duty + VAT by destination and HS-code prefix. Rates are fractions.
+/// Temporally versioned so historical orders reprice correctly.
+model CustomsRule {
+  id                     String  @id @default(uuid(7)) @db.Uuid
+  destinationCountryCode String  @db.Char(2)
+  /// Leading digits of the Harmonised System code. NULL = default fallback.
+  hsCodePrefix           String?
+  categoryId             String? @db.Uuid
+
+  dutyRate       Decimal @db.Decimal(6, 4)
+  vatRate        Decimal @db.Decimal(6, 4)
+  /// Declared value below which no duty applies.
+  deMinimisValue Decimal @default(0) @db.Decimal(14, 4)
+  currencyCode   String  @db.Char(3)
+
+  effectiveFrom DateTime
+  effectiveTo   DateTime?
+  isActive      Boolean   @default(true)
+  notes         String?   @db.Text
+
+  destination Country   @relation(fields: [destinationCountryCode], references: [code], onDelete: Restrict)
+  category    Category? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([destinationCountryCode, hsCodePrefix, isActive])
+  @@index([effectiveFrom, effectiveTo])
+}
+
+/// Our commission, banded by order value and membership tier. Premium tiers
+/// pay a lower percentage — this table is the entire pricing lever.
+model ServiceFeeTier {
+  id             String         @id @default(uuid(7)) @db.Uuid
+  membershipTier MembershipTier
+  minOrderUsd    Decimal        @db.Decimal(14, 4)
+  maxOrderUsd    Decimal?       @db.Decimal(14, 4)
+  percentageFee  Decimal        @db.Decimal(6, 4)
+  flatFee        Decimal        @default(0) @db.Decimal(14, 4)
+  minFee         Decimal        @default(0) @db.Decimal(14, 4)
+  currencyCode   String         @db.Char(3)
+  isActive       Boolean        @default(true)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([membershipTier, minOrderUsd, isActive])
+}
+
+// =============================================================================
+// CATALOGUE
+// =============================================================================
+
+model Brand {
+  id         String  @id @default(uuid(7)) @db.Uuid
+  slug       String  @unique
+  name       String
+  normalized String  @unique
+  logoUrl    String?
+  isVerified Boolean @default(false)
+
+  products Product[]
+
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  deletedAt DateTime?
+
+  @@index([name])
+  @@index([deletedAt])
+}
+
+model Category {
+  id           String  @id @default(uuid(7)) @db.Uuid
+  slug         String  @unique
+  name         String
+  parentId     String? @db.Uuid
+  iconName     String?
+  /// Default HS-code prefix for customs estimation when the AI cannot infer one.
+  hsCodePrefix String?
+  sortOrder    Int     @default(0)
+
+  parent       Category?     @relation("CategoryTree", fields: [parentId], references: [id], onDelete: SetNull)
+  children     Category[]    @relation("CategoryTree")
+  products     Product[]
+  customsRules CustomsRule[]
+
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  deletedAt DateTime?
+
+  @@index([parentId, sortOrder])
+  @@index([deletedAt])
+}
+
+/// A canonical product identity resolved by the AI layer. Deduplicated across
+/// searches so price history and marketplace results accumulate per product
+/// rather than per upload.
+model Product {
+  id   String @id @default(uuid(7)) @db.Uuid
+  slug String @unique
+  name String
+
+  brandId    String? @db.Uuid
+  categoryId String? @db.Uuid
+
+  model       String?
+  color       String?
+  size        String?
+  material    String?
+  description String?          @db.Text
+  condition   ProductCondition @default(UNKNOWN)
+
+  /// Free-form AI-extracted attributes; promoted to columns once they stabilise.
+  specifications Json?
+
+  /// Global Trade Item Number when the AI reads a barcode. Enables exact dedupe.
+  gtin   String?
+  /// Harmonised System code — drives the customs estimate.
+  hsCode String?
+
+  estimatedRetailPrice    Decimal? @db.Decimal(14, 4)
+  estimatedRetailCurrency String?  @db.Char(3)
+
+  /// 0–1 confidence from the identifying AI call.
+  aiConfidence Float?
+  keywords     String[]
+
+  primaryImageUrl String?
+  gallery         String[]
+
+  /// Shipping estimator inputs. Populated by AI estimate, refined by staff.
+  weightKg Decimal? @db.Decimal(10, 3)
+  lengthCm Decimal? @db.Decimal(10, 2)
+  widthCm  Decimal? @db.Decimal(10, 2)
+  heightCm Decimal? @db.Decimal(10, 2)
+
+  viewCount   Int @default(0)
+  searchCount Int @default(0)
+
+  brand          Brand?              @relation(fields: [brandId], references: [id], onDelete: SetNull)
+  category       Category?           @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  variants       ProductVariant[]
+  results        MarketplaceResult[]
+  priceSnapshots PriceSnapshot[]
+  searches       SearchQuery[]
+  orderItems     OrderItem[]
+  wishlistItems  WishlistItem[]
+  priceAlerts    PriceAlert[]
+  relationsFrom  ProductRelation[]   @relation("ProductRelationSource")
+  relationsTo    ProductRelation[]   @relation("ProductRelationTarget")
+
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  deletedAt DateTime?
+
+  @@index([brandId])
+  @@index([categoryId])
+  @@index([gtin])
+  @@index([deletedAt])
+  @@index([searchCount(sort: Desc)])
+  @@index([createdAt(sort: Desc)])
+}
+
+/// A purchasable option the AI detected (colour, capacity, size…).
+model ProductVariant {
+  id            String   @id @default(uuid(7)) @db.Uuid
+  productId     String   @db.Uuid
+  /// Attribute name, e.g. "Colour".
+  name          String
+  /// Attribute value, e.g. "Titanium".
+  value         String
+  imageUrl      String?
+  priceDeltaUsd Decimal? @db.Decimal(14, 4)
+  sortOrder     Int      @default(0)
+
+  product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([productId, name, value])
+  @@index([productId, sortOrder])
+}
+
+/// Directed, typed edge between products. Powers "Related", "Similar",
+/// "Alternative" and the future "find me something cheaper" feature.
+model ProductRelation {
+  id              String              @id @default(uuid(7)) @db.Uuid
+  sourceProductId String              @db.Uuid
+  targetProductId String              @db.Uuid
+  kind            ProductRelationKind
+  /// Similarity/relevance in 0–1, produced by the AI layer.
+  score           Float               @default(0)
+
+  source Product @relation("ProductRelationSource", fields: [sourceProductId], references: [id], onDelete: Cascade)
+  target Product @relation("ProductRelationTarget", fields: [targetProductId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([sourceProductId, targetProductId, kind])
+  @@index([sourceProductId, kind, score(sort: Desc)])
+}
+
+// =============================================================================
+// UPLOADS & SEARCH
+// =============================================================================
+
+model UploadedImage {
+  id           String  @id @default(uuid(7)) @db.Uuid
+  /// NULL for anonymous uploads — visitors may search before signing up.
+  userId       String? @db.Uuid
+  /// Opaque cookie value correlating anonymous uploads, so they can be claimed
+  /// by the account created moments later.
+  anonymousKey String?
+
+  provider     AssetProvider @default(UPLOADTHING)
+  /// Provider-side object key, required for deletion.
+  storageKey   String
+  url          String        @db.Text
+  thumbnailUrl String?       @db.Text
+
+  mimeType       String
+  sizeBytes      Int
+  width          Int?
+  height         Int?
+  /// Content hash. Deduplicates re-uploads and lets us reuse a paid AI call.
+  checksumSha256 String?
+
+  status      ImageAnalysisStatus @default(PENDING)
+  failureCode String?
+
+  user     User?         @relation(fields: [userId], references: [id], onDelete: SetNull)
+  searches SearchQuery[]
+
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  deletedAt DateTime?
+
+  @@index([userId, createdAt(sort: Desc)])
+  @@index([anonymousKey])
+  @@index([checksumSha256])
+  @@index([status])
+  @@index([deletedAt])
+}
+
+/// One row per AI search. Doubles as the user's search history and as the cost
+/// ledger for AI spend — `aiCostUsd` is what makes unit economics observable.
+model SearchQuery {
+  id     String  @id @default(uuid(7)) @db.Uuid
+  userId String? @db.Uuid
+
+  imageId  String?      @db.Uuid
+  source   SearchSource @default(IMAGE_UPLOAD)
+  rawQuery String?
+  status   SearchStatus @default(PENDING)
+
+  aiProvider  AiProviderKind?
+  aiModel     String?
+  aiLatencyMs Int?
+  aiTokensIn  Int?
+  aiTokensOut Int?
+  aiCostUsd   Decimal?        @db.Decimal(12, 6)
+  confidence  Float?
+
+  productId   String? @db.Uuid
+  resultCount Int     @default(0)
+
+  /// Immutable copy of the marketplace comparison as the user saw it. Prices
+  /// move hourly; support conversations need what was actually displayed.
+  resultsSnapshot Json?
+
+  errorCode String?
+  ipHash    String?
+  userAgent String?
+
+  user    User?               @relation(fields: [userId], references: [id], onDelete: SetNull)
+  image   UploadedImage?      @relation(fields: [imageId], references: [id], onDelete: SetNull)
+  product Product?            @relation(fields: [productId], references: [id], onDelete: SetNull)
+  results MarketplaceResult[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([userId, createdAt(sort: Desc)])
+  @@index([productId])
+  @@index([status, createdAt])
+  @@index([createdAt(sort: Desc)])
+}
+
+/// A live offer from one marketplace. `expiresAt` implements cache TTL so the
+/// comparison view can serve instantly and refresh in the background.
+model MarketplaceResult {
+  id            String  @id @default(uuid(7)) @db.Uuid
+  productId     String  @db.Uuid
+  marketplaceId String  @db.Uuid
+  searchQueryId String? @db.Uuid
+
+  /// Marketplace-native identifier (ASIN, item id…). NULL when unavailable.
+  externalId String?
+
+  title        String  @db.Text
+  url          String  @db.Text
+  thumbnailUrl String? @db.Text
+
+  storeName   String?
+  countryCode String  @db.Char(2)
+
+  price        Decimal @db.Decimal(14, 4)
+  currencyCode String  @db.Char(3)
+  /// Price normalised to USD at ingest, for cross-currency sorting.
+  priceUsd     Decimal @db.Decimal(14, 4)
+
+  shippingCost     Decimal? @db.Decimal(14, 4)
+  shippingCostUsd  Decimal? @db.Decimal(14, 4)
+  shippingIncluded Boolean  @default(false)
+
+  availability Availability     @default(UNKNOWN)
+  condition    ProductCondition @default(UNKNOWN)
+
+  sellerName    String?
+  sellerRating  Decimal? @db.Decimal(3, 2)
+  ratingAverage Decimal? @db.Decimal(3, 2)
+  reviewCount   Int?
+
+  deliveryDaysMin Int?
+  deliveryDaysMax Int?
+
+  isSponsored Boolean @default(false)
+
+  /// Raw provider payload, retained for adapter debugging and reprocessing.
+  raw Json?
+
+  fetchedAt DateTime  @default(now())
+  expiresAt DateTime?
+
+  product     Product      @relation(fields: [productId], references: [id], onDelete: Cascade)
+  marketplace Marketplace  @relation(fields: [marketplaceId], references: [id], onDelete: Restrict)
+  searchQuery SearchQuery? @relation(fields: [searchQueryId], references: [id], onDelete: SetNull)
+  orderItems  OrderItem[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([marketplaceId, externalId])
+  @@index([productId, priceUsd])
+  @@index([productId, fetchedAt(sort: Desc)])
+  @@index([searchQueryId])
+  @@index([expiresAt])
+}
+
+/// Time series behind the product price chart. Written by the refresh job, one
+/// row per product/marketplace/observation.
+model PriceSnapshot {
+  id            String   @id @default(uuid(7)) @db.Uuid
+  productId     String   @db.Uuid
+  marketplaceId String   @db.Uuid
+  price         Decimal  @db.Decimal(14, 4)
+  currencyCode  String   @db.Char(3)
+  priceUsd      Decimal  @db.Decimal(14, 4)
+  capturedAt    DateTime
+
+  product     Product     @relation(fields: [productId], references: [id], onDelete: Cascade)
+  marketplace Marketplace @relation(fields: [marketplaceId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([productId, marketplaceId, capturedAt])
+  @@index([productId, capturedAt(sort: Desc)])
+}
+
+// =============================================================================
+// ORDERS
+// =============================================================================
+
+model Address {
+  id     String      @id @default(uuid(7)) @db.Uuid
+  userId String      @db.Uuid
+  type   AddressType @default(SHIPPING)
+  label  String?
+
+  recipientName String
+  phone         String
+  countryCode   String  @db.Char(2)
+  /// Aimag or capital city in Mongolian addressing.
+  region        String
+  city          String?
+  /// Düüreg / soum.
+  district      String?
+  /// Khoroo / bag.
+  subdistrict   String?
+  addressLine1  String
+  addressLine2  String?
+  postalCode    String?
+  notes         String? @db.Text
+
+  latitude  Decimal? @db.Decimal(10, 7)
+  longitude Decimal? @db.Decimal(10, 7)
+
+  isDefault Boolean @default(false)
+
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  country Country @relation(fields: [countryCode], references: [code], onDelete: Restrict)
+  orders  Order[]
+
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  deletedAt DateTime?
+
+  @@index([userId, isDefault])
+  @@index([deletedAt])
+}
+
+/// An order *request*: the customer asks us to buy on their behalf. Every
+/// monetary column is a snapshot taken at submission, including the FX rate,
+/// so the quote the customer accepted is permanently reconstructible.
+model Order {
+  id          String @id @default(uuid(7)) @db.Uuid
+  /// Human-quotable reference, e.g. ASF-2026-000123.
+  orderNumber String @unique
+
+  userId String @db.Uuid
+
+  status        OrderStatus   @default(PENDING)
+  paymentStatus PaymentStatus @default(UNPAID)
+
+  shippingAddressId      String?        @db.Uuid
+  preferredMarketplaceId String?        @db.Uuid
+  warehouseId            String?        @db.Uuid
+  shippingMethod         ShippingMethod @default(AIR_STANDARD)
+
+  contactEmail String
+  contactPhone String
+  customerNote String? @db.Text
+  /// Staff-only. Never returned by customer-facing DTO mappers.
+  internalNote String? @db.Text
+
+  /// Settlement currency presented to the customer (MNT).
+  currencyCode          String  @db.Char(3)
+  itemsSubtotal         Decimal @db.Decimal(14, 4)
+  internationalShipping Decimal @default(0) @db.Decimal(14, 4)
+  domesticShipping      Decimal @default(0) @db.Decimal(14, 4)
+  customsDuty           Decimal @default(0) @db.Decimal(14, 4)
+  importVat             Decimal @default(0) @db.Decimal(14, 4)
+  serviceFee            Decimal @default(0) @db.Decimal(14, 4)
+  discountAmount        Decimal @default(0) @db.Decimal(14, 4)
+  totalAmount           Decimal @db.Decimal(14, 4)
+  /// USD → settlement-currency rate used for every figure above.
+  fxRateSnapshot        Decimal @db.Decimal(18, 8)
+
+  estimatedWeightKg   Decimal?  @db.Decimal(10, 3)
+  estimatedDeliveryAt DateTime?
+
+  couponId String? @db.Uuid
+
+  handledById        String?   @db.Uuid
+  approvedAt         DateTime?
+  rejectedAt         DateTime?
+  rejectionReason    String?   @db.Text
+  purchasedAt        DateTime?
+  /// Merchant order reference from the overseas purchase.
+  purchaseReference  String?
+  shippedAt          DateTime?
+  deliveredAt        DateTime?
+  completedAt        DateTime?
+  cancelledAt        DateTime?
+  cancellationReason String?   @db.Text
+  refundedAt         DateTime?
+
+  user                 User               @relation("OrderCustomer", fields: [userId], references: [id], onDelete: Restrict)
+  handledBy            User?              @relation("OrderHandler", fields: [handledById], references: [id], onDelete: SetNull)
+  shippingAddress      Address?           @relation(fields: [shippingAddressId], references: [id], onDelete: SetNull)
+  preferredMarketplace Marketplace?       @relation("OrderPreferredMarketplace", fields: [preferredMarketplaceId], references: [id], onDelete: SetNull)
+  warehouse            Warehouse?         @relation(fields: [warehouseId], references: [id], onDelete: SetNull)
+  coupon               Coupon?            @relation(fields: [couponId], references: [id], onDelete: SetNull)
+  items                OrderItem[]
+  trackingEvents       TrackingEvent[]
+  notifications        Notification[]
+  couponRedemptions    CouponRedemption[]
+  supportTickets       SupportTicket[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([userId, createdAt(sort: Desc)])
+  @@index([status, createdAt(sort: Desc)])
+  @@index([paymentStatus])
+  @@index([handledById, status])
+  @@index([createdAt(sort: Desc)])
+}
+
+model OrderItem {
+  id      String @id @default(uuid(7)) @db.Uuid
+  orderId String @db.Uuid
+
+  productId           String? @db.Uuid
+  marketplaceResultId String? @db.Uuid
+  marketplaceId       String  @db.Uuid
+
+  /// Snapshots. The listing may vanish or change; the order must not.
+  titleSnapshot     String  @db.Text
+  urlSnapshot       String  @db.Text
+  thumbnailSnapshot String? @db.Text
+
+  quantity     Int     @default(1)
+  unitPrice    Decimal @db.Decimal(14, 4)
+  currencyCode String  @db.Char(3)
+  unitPriceUsd Decimal @db.Decimal(14, 4)
+  lineTotal    Decimal @db.Decimal(14, 4)
+
+  variantSelection Json?
+  weightKg         Decimal? @db.Decimal(10, 3)
+
+  order             Order              @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  product           Product?           @relation(fields: [productId], references: [id], onDelete: SetNull)
+  marketplaceResult MarketplaceResult? @relation(fields: [marketplaceResultId], references: [id], onDelete: SetNull)
+  marketplace       Marketplace        @relation(fields: [marketplaceId], references: [id], onDelete: Restrict)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([orderId])
+  @@index([productId])
+}
+
+/// Append-only order timeline. `isCustomerVisible` lets ops record internal
+/// notes on the same timeline without leaking them to the customer.
+model TrackingEvent {
+  id      String      @id @default(uuid(7)) @db.Uuid
+  orderId String      @db.Uuid
+  status  OrderStatus
+
+  title       String
+  description String? @db.Text
+  location    String?
+  countryCode String? @db.Char(2)
+
+  carrier        String?
+  trackingNumber String?
+  trackingUrl    String? @db.Text
+
+  occurredAt        DateTime
+  isCustomerVisible Boolean  @default(true)
+
+  createdById String? @db.Uuid
+
+  order     Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  createdBy User? @relation("TrackingEventAuthor", fields: [createdById], references: [id], onDelete: SetNull)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([orderId, occurredAt(sort: Desc)])
+  @@index([trackingNumber])
+}
+
+// =============================================================================
+// ENGAGEMENT
+// =============================================================================
+
+model Wishlist {
+  id        String  @id @default(uuid(7)) @db.Uuid
+  userId    String  @db.Uuid
+  name      String  @default("Saved products")
+  isDefault Boolean @default(false)
+  isPublic  Boolean @default(false)
+  /// Populated only when shared, so the URL is unguessable.
+  shareSlug String? @unique
+
+  user  User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  items WishlistItem[]
+
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  deletedAt DateTime?
+
+  @@index([userId, isDefault])
+  @@index([deletedAt])
+}
+
+model WishlistItem {
+  id             String   @id @default(uuid(7)) @db.Uuid
+  wishlistId     String   @db.Uuid
+  productId      String   @db.Uuid
+  note           String?  @db.Text
+  /// Price the user is waiting for, in USD.
+  targetPriceUsd Decimal? @db.Decimal(14, 4)
+
+  wishlist Wishlist @relation(fields: [wishlistId], references: [id], onDelete: Cascade)
+  product  Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([wishlistId, productId])
+  @@index([productId])
+}
+
+model PriceAlert {
+  id            String           @id @default(uuid(7)) @db.Uuid
+  userId        String           @db.Uuid
+  productId     String           @db.Uuid
+  /// NULL watches every marketplace for this product.
+  marketplaceId String?          @db.Uuid
+  kind          PriceAlertKind
+  status        PriceAlertStatus @default(ACTIVE)
+
+  thresholdUsd   Decimal?  @db.Decimal(14, 4)
+  lastSeenUsd    Decimal?  @db.Decimal(14, 4)
+  triggeredAt    DateTime?
+  lastNotifiedAt DateTime?
+
+  user        User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  product     Product      @relation(fields: [productId], references: [id], onDelete: Cascade)
+  marketplace Marketplace? @relation(fields: [marketplaceId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([userId, productId, marketplaceId, kind])
+  @@index([status, kind])
+  @@index([productId, status])
+}
+
+model Notification {
+  id      String  @id @default(uuid(7)) @db.Uuid
+  userId  String  @db.Uuid
+  orderId String? @db.Uuid
+
+  type    NotificationType
+  channel NotificationChannel @default(IN_APP)
+  status  NotificationStatus  @default(QUEUED)
+
+  title     String
+  body      String  @db.Text
+  actionUrl String?
+  metadata  Json?
+
+  readAt            DateTime?
+  sentAt            DateTime?
+  failedAt          DateTime?
+  failureError      String?   @db.Text
+  /// Provider message id (Resend), for delivery forensics.
+  providerMessageId String?
+
+  user  User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  order Order? @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([userId, readAt, createdAt(sort: Desc)])
+  @@index([status, channel])
+  @@index([orderId])
+}
+
+// =============================================================================
+// PROMOTIONS
+// =============================================================================
+
+model Coupon {
+  id          String  @id @default(uuid(7)) @db.Uuid
+  code        String  @unique
+  description String?
+
+  discountType   DiscountType
+  discountValue  Decimal      @db.Decimal(14, 4)
+  /// When true the discount applies to our service fee only, never to goods,
+  /// shipping or taxes — the only levers we actually control.
+  serviceFeeOnly Boolean      @default(true)
+
+  minOrderAmount    Decimal? @db.Decimal(14, 4)
+  maxDiscountAmount Decimal? @db.Decimal(14, 4)
+  currencyCode      String   @db.Char(3)
+
+  maxRedemptions        Int?
+  maxRedemptionsPerUser Int  @default(1)
+  redemptionCount       Int  @default(0)
+
+  startsAt DateTime
+  endsAt   DateTime?
+  status   CouponStatus @default(SCHEDULED)
+
+  createdById String? @db.Uuid
+
+  createdBy   User?              @relation("CouponCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  orders      Order[]
+  redemptions CouponRedemption[]
+
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  deletedAt DateTime?
+
+  @@index([status, startsAt, endsAt])
+  @@index([deletedAt])
+}
+
+model CouponRedemption {
+  id       String @id @default(uuid(7)) @db.Uuid
+  couponId String @db.Uuid
+  userId   String @db.Uuid
+  orderId  String @db.Uuid
+
+  amountDiscounted Decimal @db.Decimal(14, 4)
+  currencyCode     String  @db.Char(3)
+
+  coupon Coupon @relation(fields: [couponId], references: [id], onDelete: Cascade)
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  order  Order  @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([couponId, orderId])
+  @@index([userId])
+}
+
+// =============================================================================
+// SUPPORT
+// =============================================================================
+
+model SupportTicket {
+  id      String  @id @default(uuid(7)) @db.Uuid
+  number  String  @unique
+  userId  String  @db.Uuid
+  orderId String? @db.Uuid
+
+  subject  String
+  status   TicketStatus   @default(OPEN)
+  priority TicketPriority @default(NORMAL)
+
+  assignedToId String?   @db.Uuid
+  firstReplyAt DateTime?
+  resolvedAt   DateTime?
+  closedAt     DateTime?
+
+  user       User             @relation("TicketRequester", fields: [userId], references: [id], onDelete: Cascade)
+  assignedTo User?            @relation("TicketAssignee", fields: [assignedToId], references: [id], onDelete: SetNull)
+  order      Order?           @relation(fields: [orderId], references: [id], onDelete: SetNull)
+  messages   SupportMessage[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([status, priority, createdAt])
+  @@index([userId, createdAt(sort: Desc)])
+  @@index([assignedToId, status])
+}
+
+model SupportMessage {
+  id       String  @id @default(uuid(7)) @db.Uuid
+  ticketId String  @db.Uuid
+  authorId String? @db.Uuid
+
+  body        String   @db.Text
+  /// Internal notes are excluded by the customer-facing DTO mapper.
+  isInternal  Boolean  @default(false)
+  attachments String[]
+
+  ticket SupportTicket @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  author User?         @relation("SupportMessageAuthor", fields: [authorId], references: [id], onDelete: SetNull)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([ticketId, createdAt])
+}
+
+// =============================================================================
+// PLATFORM
+// =============================================================================
+
+/// Append-only. Intentionally has no FK to User so history outlives its subject.
+model AuditLog {
+  id         String      @id @default(uuid(7)) @db.Uuid
+  actorType  ActorType   @default(USER)
+  actorId    String?     @db.Uuid
+  actorEmail String?
+  action     AuditAction
+  entityType String
+  entityId   String?
+
+  /// State diff. Sensitive keys are redacted before write by the audit service.
+  before Json?
+  after  Json?
+
+  ipHash    String?
+  userAgent String?
+  /// Correlates every log line and audit row emitted by one request.
+  requestId String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([entityType, entityId, createdAt(sort: Desc)])
+  @@index([actorId, createdAt(sort: Desc)])
+  @@index([action, createdAt(sort: Desc)])
+}
+
+/// Runtime-editable configuration (fee defaults, feature flags, banners).
+/// `isPublic` rows may be sent to the browser; everything else is server-only.
+model Setting {
+  id          String           @id @default(uuid(7)) @db.Uuid
+  key         String           @unique
+  value       String           @db.Text
+  valueType   SettingValueType @default(STRING)
+  group       String           @default("general")
+  label       String
+  description String?          @db.Text
+  isPublic    Boolean          @default(false)
+
+  updatedById String? @db.Uuid
+  updatedBy   User?   @relation("SettingEditor", fields: [updatedById], references: [id], onDelete: SetNull)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([group, key])
+  @@index([isPublic])
+}
+
+/// Nightly rollup. Dashboards read one row per day instead of aggregating
+/// millions of events — the difference between a 20 ms and a 20 s admin page.
+model DailyMetric {
+  id   String   @id @default(uuid(7)) @db.Uuid
+  date DateTime @db.Date
+
+  searches        Int @default(0)
+  uniqueVisitors  Int @default(0)
+  newUsers        Int @default(0)
+  ordersCreated   Int @default(0)
+  ordersCompleted Int @default(0)
+
+  revenueUsd           Decimal @default(0) @db.Decimal(14, 4)
+  revenueSettlement    Decimal @default(0) @db.Decimal(14, 4)
+  grossMerchandiseUsd  Decimal @default(0) @db.Decimal(14, 4)
+  averageOrderValueUsd Decimal @default(0) @db.Decimal(14, 4)
+  /// Searches → submitted orders, as a fraction.
+  conversionRate       Decimal @default(0) @db.Decimal(6, 4)
+
+  aiCostUsd Decimal @default(0) @db.Decimal(12, 6)
+
+  /// Aggregations too sparse to deserve columns: top brands, categories,
+  /// source countries. Shape is owned by the analytics service.
+  breakdowns Json?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([date])
+  @@index([date(sort: Desc)])
+}

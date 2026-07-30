@@ -1,0 +1,27 @@
+# Normalise line endings.
+#
+# Without this, a Windows checkout writes CRLF into every file and the next
+# commit from macOS or Linux shows every line as modified. Storing LF in the
+# repository and letting Git translate on checkout keeps diffs meaningful for a
+# mixed-platform team.
+* text=auto eol=lf
+
+# Shell scripts and Git hooks must keep LF even on Windows — a CRLF shebang
+# line makes the interpreter fail with a confusing "not found".
+*.sh text eol=lf
+.husky/* text eol=lf
+
+# Binary assets: never translate, never diff as text.
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.webp binary
+*.avif binary
+*.ico binary
+*.woff binary
+*.woff2 binary
+*.pdf binary
+
+# Generated — collapse in diffs and exclude from language statistics.
+package-lock.json linguist-generated=true -diff
