@@ -11,6 +11,7 @@ import { MARKETPLACES } from "@/constants/marketplaces";
 import { DURATION, EASE_OUT_QUINT, STAGGER } from "@/constants/motion";
 import { routes } from "@/constants/routes";
 import { HeroPricePreview } from "@/features/marketing/components/hero-price-preview";
+import type { Dictionary } from "@/i18n";
 
 /**
  * Landing hero.
@@ -29,7 +30,13 @@ const container: Variants = {
   visible: { transition: { staggerChildren: STAGGER, delayChildren: 0.1 } },
 };
 
-export function Hero() {
+export interface HeroProps {
+  dict: Dictionary["hero"];
+  preview: Dictionary["preview"];
+  marketplaceLocalLabel: string;
+}
+
+export function Hero({ dict, preview, marketplaceLocalLabel }: HeroProps) {
   const reduceMotion = useReducedMotion();
 
   const item: Variants = {
@@ -61,7 +68,7 @@ export function Hero() {
           <motion.div variants={item}>
             <Badge variant="soft" className="gap-1.5 px-3.5 py-1.5 text-xs">
               <Sparkles className="size-3.5" />
-              AI product recognition — now serving Mongolia
+              {dict.badge}
             </Badge>
           </motion.div>
 
@@ -69,17 +76,16 @@ export function Hero() {
             variants={item}
             className="mt-7 max-w-4xl text-4xl leading-[1.05] font-semibold tracking-[-0.04em] text-balance sm:text-6xl lg:text-7xl"
           >
-            Upload a photo.
+            {dict.headlineLead}
             <br />
-            <span className="text-gradient">We&apos;ll find the best price worldwide.</span>
+            <span className="text-gradient">{dict.headlineAccent}</span>
           </motion.h1>
 
           <motion.p
             variants={item}
             className="mt-6 max-w-2xl text-lg leading-relaxed text-pretty text-muted-foreground sm:text-xl"
           >
-            Compare global prices instantly and order directly to Mongolia. Shipping, customs and
-            duties included in one clear price.
+            {dict.subheadline}
           </motion.p>
 
           {/* ---- Upload surface ---- */}
@@ -87,7 +93,7 @@ export function Hero() {
             <Link
               href={routes.signIn}
               className="group block rounded-3xl outline-none"
-              aria-label="Get started — upload a product photo"
+              aria-label={dict.uploadAriaLabel}
             >
               <div
                 className={[
@@ -107,19 +113,17 @@ export function Hero() {
                 </span>
 
                 <div className="flex flex-col items-center gap-1.5">
-                  <p className="text-lg font-medium">Drop a product photo here</p>
-                  <p className="text-sm text-muted-foreground">
-                    or click to browse — JPG, PNG, WebP or HEIC up to 8 MB
-                  </p>
+                  <p className="text-lg font-medium">{dict.uploadTitle}</p>
+                  <p className="text-sm text-muted-foreground">{dict.uploadHint}</p>
                 </div>
 
                 <div className="flex flex-wrap items-center justify-center gap-2 text-xs text-muted-foreground">
                   <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-surface px-2.5 py-1">
                     <ImageIcon className="size-3" />
-                    Paste from clipboard
+                    {dict.uploadPaste}
                   </span>
                   <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-surface px-2.5 py-1">
-                    Take a photo on mobile
+                    {dict.uploadCamera}
                   </span>
                 </div>
               </div>
@@ -129,23 +133,23 @@ export function Hero() {
           <motion.div variants={item} className="mt-8 flex flex-col items-center gap-4 sm:flex-row">
             <Button size="xl" asChild>
               <Link href={routes.signIn}>
-                Find the best price
+                {dict.primaryCta}
                 <ArrowRight className="size-4 transition-transform group-hover:translate-x-0.5" />
               </Link>
             </Button>
             <Button size="xl" variant="ghost" asChild>
-              <Link href="#how-it-works">See how it works</Link>
+              <Link href="#how-it-works">{dict.secondaryCta}</Link>
             </Button>
           </motion.div>
 
           <motion.p variants={item} className="mt-6 text-sm text-muted-foreground">
-            Free to search · No card required · Pay only when you order
+            {dict.reassurance}
           </motion.p>
 
           {/* ---- Marketplace trust strip ---- */}
           <motion.div variants={item} className="mt-14 w-full">
             <p className="text-xs font-medium tracking-[0.14em] text-muted-foreground uppercase">
-              Searching across
+              {dict.marketplacesLabel}
             </p>
             <div className="mt-5 flex overflow-hidden mask-fade-x">
               <div className="flex shrink-0 animate-marquee items-center gap-3 pr-3">
@@ -155,7 +159,9 @@ export function Hero() {
                     className="flex shrink-0 items-center gap-2 rounded-full border border-border bg-surface/80 px-4 py-2 text-sm font-medium text-muted-foreground"
                   >
                     <span aria-hidden>{marketplace.flag}</span>
-                    {marketplace.name}
+                    {marketplace.slug === "MONGOLIAN_LOCAL"
+                      ? marketplaceLocalLabel
+                      : marketplace.name}
                   </span>
                 ))}
               </div>
@@ -163,7 +169,7 @@ export function Hero() {
           </motion.div>
         </motion.div>
 
-        <HeroPricePreview />
+        <HeroPricePreview dict={preview} />
       </Container>
     </section>
   );

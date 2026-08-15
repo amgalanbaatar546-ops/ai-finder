@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 
 import { siteConfig } from "@/config/site";
-import { FAQS } from "@/features/marketing/content";
+import { DEFAULT_LOCALE, OG_LOCALES } from "@/i18n/config";
+import type { Dictionary } from "@/i18n";
 
 /**
  * SEO helpers.
@@ -22,7 +23,7 @@ export interface PageMetadataInput {
 
 export function buildMetadata({
   title,
-  description = siteConfig.description,
+  description,
   path = "/",
   image = siteConfig.ogImage,
   noIndex = false,
@@ -35,7 +36,7 @@ export function buildMetadata({
     alternates: { canonical: url },
     openGraph: {
       type: "website",
-      locale: siteConfig.locale,
+      locale: OG_LOCALES[DEFAULT_LOCALE],
       url,
       title,
       description,
@@ -62,42 +63,44 @@ export function buildMetadata({
  * Structured data.
  *
  * Rendered as a `<script type="application/ld+json">` tag. The FAQ entries are
- * generated from the same array the page renders, so a rich result can never
- * advertise an answer the page does not contain — which is both a Google policy
- * violation and a trust problem.
+ * generated from the same dictionary the page renders, so a rich result can
+ * never advertise an answer the page does not contain — which is both a Google
+ * policy violation and a trust problem.
  */
-export function organizationJsonLd() {
+export function organizationJsonLd(dict: Dictionary) {
   return {
     "@context": "https://schema.org",
     "@type": "Organization",
     name: siteConfig.name,
     url: siteConfig.url,
-    description: siteConfig.description,
+    description: dict.meta.description,
     areaServed: { "@type": "Country", name: "Mongolia" },
     contactPoint: {
       "@type": "ContactPoint",
       email: siteConfig.supportEmail,
       contactType: "customer support",
-      availableLanguage: ["en", "mn"],
+      availableLanguage: ["mn", "en"],
     },
   };
 }
 
-export function websiteJsonLd() {
+export function websiteJsonLd(dict: Dictionary) {
   return {
     "@context": "https://schema.org",
     "@type": "WebSite",
     name: siteConfig.name,
     url: siteConfig.url,
-    description: siteConfig.description,
+    description: dict.meta.description,
+    inLanguage: "mn",
   };
 }
 
-export function faqJsonLd() {
+export function faqJsonLd(dict: Dictionary) {
   return {
     "@context": "https://schema.org",
     "@type": "FAQPage",
-    mainEntity: FAQS.map((faq) => ({
+    inLanguage: "mn",
+    mainEntity: Object.values(dict.faq.items).map((faq) => ({
       "@type": "Question",
       name: faq.question,
       acceptedAnswer: { "@type": "Answer", text: faq.answer },

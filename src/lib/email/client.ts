@@ -3,6 +3,7 @@ import "server-only";
 import type { ReactElement } from "react";
 import { Resend } from "resend";
 
+import { mn } from "@/i18n/dictionaries/mn";
 import { env, features, isProduction } from "@/lib/env";
 import { ExternalServiceError } from "@/lib/errors";
 import { logger } from "@/lib/logger";
@@ -35,7 +36,7 @@ export interface SendEmailResult {
 export async function sendEmail(input: SendEmailInput): Promise<SendEmailResult> {
   if (!client) {
     if (isProduction) {
-      throw new ExternalServiceError("resend", "Email delivery is not configured.");
+      throw new ExternalServiceError("resend", mn.errors.emailSendFailed);
     }
 
     logger.warn("email.skipped_no_provider", {
@@ -58,7 +59,7 @@ export async function sendEmail(input: SendEmailInput): Promise<SendEmailResult>
 
   if (error) {
     logger.error("email.send_failed", { error, subject: input.subject });
-    throw new ExternalServiceError("resend", "We could not send that email.", error);
+    throw new ExternalServiceError("resend", mn.errors.emailSendFailed, error);
   }
 
   logger.info("email.sent", { id: data?.id, subject: input.subject });

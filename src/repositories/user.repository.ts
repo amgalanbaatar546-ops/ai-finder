@@ -3,8 +3,8 @@ import "server-only";
 import type { Prisma, User, UserRole } from "@prisma/client";
 
 import { BaseRepository } from "@/repositories/base.repository";
-import { toAdminUserDto, toUserDto } from "@/repositories/user.mapper";
-import type { AdminUserDto, UserDto } from "@/types/dto/user.dto";
+import { toAdminUserDto, toUserDto, toUserPreferencesDto } from "@/repositories/user.mapper";
+import type { AdminUserDto, UserDto, UserPreferencesDto } from "@/types/dto/user.dto";
 import { toOffsetPage, type OffsetPage, type OffsetPageRequest } from "@/types/pagination";
 
 export interface AdminUserFilters {
@@ -56,15 +56,25 @@ class UserRepository extends BaseRepository {
     return toUserDto(user);
   }
 
+  /**
+   * Returns `UserPreferencesDto`, not `UserDto`: the caller of this method is
+   * the settings form, and the fields it just wrote are the ones it needs back
+   * to confirm the save. `UserDto` does not carry them.
+   */
   async updatePreferences(
     id: string,
     data: Pick<
       Prisma.UserUpdateInput,
       "marketingOptIn" | "notifyByEmail" | "notifyInApp" | "notifyByPush" | "locale"
     >,
-  ): Promise<UserDto> {
+  ): Promise<UserPreferencesDto> {
     const user = await this.db.user.update({ where: { id }, data });
-    return toUserDto(user);
+    return toUserPreferencesDto(user);
+  }
+
+  async findPreferences(id: string): Promise<UserPreferencesDto | null> {
+    const user = await this.findRowById(id);
+    return user ? toUserPreferencesDto(user) : null;
   }
 
   /**

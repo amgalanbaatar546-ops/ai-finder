@@ -16,6 +16,11 @@ export const routes = {
   authError: "/auth-error",
 
   dashboard: "/dashboard",
+  /** Photo search. Lives under /dashboard because it costs money per call and
+   *  therefore requires a session; `routes.search` stays reserved for the
+   *  public, text-based search that Phase 3 adds. */
+  photoSearch: "/dashboard/search",
+  popular: "/dashboard/popular",
   orders: "/dashboard/orders",
   order: (orderNumber: string) => `/dashboard/orders/${orderNumber}`,
   searchHistory: "/dashboard/history",

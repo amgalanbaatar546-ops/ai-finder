@@ -10,6 +10,7 @@ import { requestEmailSignIn, signInWithProvider } from "@/actions/auth.actions";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { interpolate, type Dictionary } from "@/i18n";
 import { emailSignInSchema, type EmailSignInInput } from "@/validators/auth.schema";
 
 import { GitHubIcon, GoogleIcon } from "./provider-icons";
@@ -17,6 +18,7 @@ import { GitHubIcon, GoogleIcon } from "./provider-icons";
 export interface SignInFormProps {
   callbackUrl: string;
   providers: { google: boolean; github: boolean };
+  dict: Dictionary["auth"]["signIn"];
 }
 
 /**
@@ -27,7 +29,7 @@ export interface SignInFormProps {
  * server never trusts it, because a Server Action is a public endpoint that a
  * form is merely one way of calling.
  */
-export function SignInForm({ callbackUrl, providers }: SignInFormProps) {
+export function SignInForm({ callbackUrl, providers, dict }: SignInFormProps) {
   const [sentTo, setSentTo] = useState<string | null>(null);
   const [pendingProvider, setPendingProvider] = useState<"google" | "github" | null>(null);
   const [isRedirecting, startTransition] = useTransition();
@@ -78,14 +80,13 @@ export function SignInForm({ callbackUrl, providers }: SignInFormProps) {
           <Mail className="size-5" />
         </span>
         <div className="flex flex-col gap-1.5">
-          <h2 className="text-lg font-semibold tracking-tight">Check your inbox</h2>
+          <h2 className="text-lg font-semibold tracking-tight">{dict.sentTitle}</h2>
           <p className="text-sm leading-relaxed text-muted-foreground">
-            We sent a sign-in link to <span className="font-medium text-foreground">{sentTo}</span>.
-            It expires in 10 minutes.
+            {interpolate(dict.sentDescription, { email: sentTo })}
           </p>
         </div>
         <Button variant="ghost" size="sm" onClick={() => setSentTo(null)}>
-          Use a different address
+          {dict.useAnotherEmail}
         </Button>
       </div>
     );
@@ -109,7 +110,7 @@ export function SignInForm({ callbackUrl, providers }: SignInFormProps) {
                 onClick={() => onProviderSignIn("google")}
               >
                 {pendingProvider !== "google" ? <GoogleIcon className="size-4" /> : null}
-                Continue with Google
+                {dict.google}
               </Button>
             ) : null}
 
@@ -124,14 +125,16 @@ export function SignInForm({ callbackUrl, providers }: SignInFormProps) {
                 onClick={() => onProviderSignIn("github")}
               >
                 {pendingProvider !== "github" ? <GitHubIcon className="size-4" /> : null}
-                Continue with GitHub
+                {dict.github}
               </Button>
             ) : null}
           </div>
 
           <div className="relative flex items-center gap-4">
             <span className="h-px flex-1 bg-border" />
-            <span className="text-xs tracking-wider text-muted-foreground uppercase">or</span>
+            <span className="text-xs tracking-wider text-muted-foreground uppercase">
+              {dict.divider}
+            </span>
             <span className="h-px flex-1 bg-border" />
           </div>
         </>
@@ -139,13 +142,13 @@ export function SignInForm({ callbackUrl, providers }: SignInFormProps) {
 
       <form onSubmit={onSubmit} className="flex flex-col gap-4" noValidate>
         <div className="flex flex-col gap-2">
-          <Label htmlFor="email">Email address</Label>
+          <Label htmlFor="email">{dict.emailLabel}</Label>
           <Input
             id="email"
             type="email"
             inputMode="email"
             autoComplete="email"
-            placeholder="you@example.com"
+            placeholder={dict.emailPlaceholder}
             aria-invalid={Boolean(form.formState.errors.email)}
             aria-describedby={form.formState.errors.email ? "email-error" : undefined}
             {...form.register("email")}
@@ -158,7 +161,7 @@ export function SignInForm({ callbackUrl, providers }: SignInFormProps) {
         </div>
 
         <Button type="submit" size="lg" loading={form.formState.isSubmitting} className="w-full">
-          Continue with email
+          {dict.emailSubmit}
           {!form.formState.isSubmitting ? <ArrowRight className="size-4" /> : null}
         </Button>
       </form>

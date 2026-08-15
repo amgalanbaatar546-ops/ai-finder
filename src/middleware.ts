@@ -22,7 +22,8 @@ import { isAuthPath, isProtectedPath, routes } from "@/constants/routes";
  * ---------------
  *   • Redirects anonymous visitors away from `/dashboard` and `/admin`,
  *     preserving where they were going.
- *   • Redirects signed-in users away from the sign-in page.
+ *   • Redirects apparently-signed-in users away from the sign-in page, except
+ *     when a guard sent them there — see the comment at that check.
  *   • Stamps a request id on every request so a browser error can be traced to
  *     the exact server log line.
  */
@@ -44,7 +45,20 @@ export function middleware(request: NextRequest) {
     return NextResponse.redirect(signInUrl);
   }
 
-  if (isAuthPath(pathname) && signedIn) {
+  // A cookie proves a session existed once, not that it still does. When a
+  // guard bounces a stale cookie back to sign-in, redirecting it to the
+  // dashboard again ping-pongs the browser until it gives up with
+  // ERR_TOO_MANY_REDIRECTS — and a live cookie whose session row is gone is
+  // precisely the state this product creates on purpose, every time an admin
+  // suspends an account or a soft delete drops its sessions.
+  //
+  // `callbackUrl` is the signal that a guard sent the visitor here, which means
+  // the cookie has already been checked against the database and failed. So the
+  // page renders and its own session check decides. Nothing is lost: the
+  // sign-in page redirects a genuinely signed-in user itself.
+  const bouncedByGuard = request.nextUrl.searchParams.has("callbackUrl");
+
+  if (isAuthPath(pathname) && signedIn && !bouncedByGuard) {
     return NextResponse.redirect(new URL(routes.dashboard, request.url));
   }
 

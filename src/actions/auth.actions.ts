@@ -6,6 +6,7 @@ import { routes } from "@/constants/routes";
 import { defineAction } from "@/lib/action";
 import { signIn, signOut } from "@/lib/auth";
 import { AppError, ErrorCode } from "@/lib/errors";
+import { mn } from "@/i18n/dictionaries/mn";
 import { RateLimitPolicy } from "@/lib/rate-limit";
 import { emailSignInSchema, oauthProviderSchema } from "@/validators/auth.schema";
 
@@ -33,7 +34,7 @@ export const requestEmailSignIn = defineAction({
     } catch (error) {
       if (error instanceof AuthError) {
         ctx.logger.warn("auth.email_sign_in_failed", { type: error.type });
-        throw new AppError("We could not send your sign-in link. Please try again.", {
+        throw new AppError(mn.errors.emailSendFailed, {
           code: ErrorCode.EXTERNAL_SERVICE,
         });
       }

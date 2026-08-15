@@ -4,14 +4,19 @@ import Link from "next/link";
 
 import { Button } from "@/components/ui/button";
 import { routes } from "@/constants/routes";
-import { siteConfig } from "@/config/site";
+import { getRequestDictionary } from "@/i18n/server";
+import type { Dictionary } from "@/i18n";
 import { buildMetadata } from "@/lib/seo";
 
-export const metadata: Metadata = buildMetadata({
-  title: "Sign-in problem",
-  path: routes.authError,
-  noIndex: true,
-});
+export async function generateMetadata(): Promise<Metadata> {
+  const dict = await getRequestDictionary();
+
+  return buildMetadata({
+    title: dict.auth.error.metaTitle,
+    path: routes.authError,
+    noIndex: true,
+  });
+}
 
 /**
  * Auth.js error page.
@@ -21,34 +26,26 @@ export const metadata: Metadata = buildMetadata({
  * suspended" confirms the address exists. `Verification` and `AccessDenied` are
  * the two a real user is most likely to hit.
  */
-const ERROR_COPY: Record<string, { title: string; description: string }> = {
-  Configuration: {
-    title: "Sign-in is temporarily unavailable",
-    description:
-      "Something is misconfigured on our side. Our team has been notified — please try again shortly.",
-  },
-  AccessDenied: {
-    title: "We can't sign you in",
-    description: `This account can't access ${siteConfig.name} right now. If you believe this is a mistake, contact support and we'll look into it.`,
-  },
-  Verification: {
-    title: "That link has expired",
-    description:
-      "Sign-in links expire after 10 minutes and can only be used once. Request a new one to continue.",
-  },
-  Default: {
-    title: "Something went wrong",
-    description: "We couldn't complete your sign-in. Please try again.",
-  },
-};
+function copyFor(dict: Dictionary["auth"]["error"], error: string | undefined) {
+  switch (error) {
+    case "Configuration":
+      return dict.configuration;
+    case "AccessDenied":
+      return dict.accessDenied;
+    case "Verification":
+      return dict.verification;
+    default:
+      return dict.default;
+  }
+}
 
 export default async function AuthErrorPage({
   searchParams,
 }: {
   searchParams: Promise<{ error?: string }>;
 }) {
-  const { error } = await searchParams;
-  const copy = (error && ERROR_COPY[error]) || ERROR_COPY.Default!;
+  const [{ error }, dict] = await Promise.all([searchParams, getRequestDictionary()]);
+  const copy = copyFor(dict.auth.error, error);
 
   return (
     <div className="flex flex-col items-center gap-6 text-center">
@@ -63,10 +60,10 @@ export default async function AuthErrorPage({
 
       <div className="flex flex-col gap-3 sm:flex-row">
         <Button asChild>
-          <Link href={routes.signIn}>Try again</Link>
+          <Link href={routes.signIn}>{dict.common.tryAgain}</Link>
         </Button>
         <Button variant="ghost" asChild>
-          <Link href={routes.home}>Back to home</Link>
+          <Link href={routes.home}>{dict.common.backToHome}</Link>
         </Button>
       </div>
     </div>

@@ -51,6 +51,22 @@ const nextConfig: NextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
 
+  /**
+   * Separate build directories for development and production.
+   *
+   * `next dev` uses Turbopack while `next build` uses webpack, and the two
+   * write incompatible artifacts. Sharing one `.next` directory means running
+   * a production build and then starting the dev server leaves Turbopack
+   * reading webpack-generated files — which surfaces as a baffling
+   * "Module not found: Can't resolve '@vercel/turbopack-next/internal/font/
+   * google/font'" rather than anything that points at the real cause.
+   *
+   * Next.js sets NODE_ENV itself before loading this config: `development`
+   * for `next dev`, `production` for `next build` and `next start`. So the
+   * production path stays `.next` and deployment is completely unaffected.
+   */
+  distDir: process.env.NODE_ENV === "development" ? ".next-dev" : ".next",
+
   // Emits a minimal server bundle for the Docker image added in Phase 5.
   // Vercel ignores this and uses its own output tracing.
   output: process.env.DOCKER_BUILD === "true" ? "standalone" : undefined,
@@ -64,14 +80,34 @@ const nextConfig: NextConfig = {
       { protocol: "https", hostname: "*.public.blob.vercel-storage.com" },
       { protocol: "https", hostname: "lh3.googleusercontent.com" },
       { protocol: "https", hostname: "avatars.githubusercontent.com" },
+      // Marketplace listing thumbnails, shown inline in the price comparison.
+      // Hosts are named exactly rather than wildcarded to the marketplace's
+      // apex domain: these images are chosen by a third party and rendered on
+      // our page, so the allow-list is the boundary that keeps `next/image`
+      // from becoming an open proxy for anything eBay or Rakuten will serve.
+      // eBay serves listing images from regional i.ebayimg.com hosts.
+      { protocol: "https", hostname: "i.ebayimg.com" },
+      { protocol: "https", hostname: "thumbs.ebaystatic.com" },
+      // Rakuten Ichiba's image CDN.
+      { protocol: "https", hostname: "thumbnail.image.rakuten.co.jp" },
+      { protocol: "https", hostname: "image.rakuten.co.jp" },
     ],
     formats: ["image/avif", "image/webp"],
   },
 
   experimental: {
-    // Server Actions receive user-supplied images; 8 MB matches the client-side
-    // compression ceiling enforced by the upload feature in Phase 2.
-    serverActions: { bodySizeLimit: "8mb" },
+    // Server Actions receive user-supplied images, and this limit applies to the
+    // *encoded* body, not the file. The photo crosses the wire as base64, which
+    // costs four characters per three bytes — so the 8 MB image the upload form
+    // advertises arrives as ~10.7 MB of payload. Setting this to 8 MB silently
+    // rejected every photo over ~6.3 MB before any application code ran: no
+    // validation error, no log line, no `SearchQuery` row, just a request that
+    // never came back. 12 MB clears an 8 MB image with room for the hint and the
+    // framework's own envelope.
+    //
+    // The client downscales before sending (see `photo-search.tsx`), so this is
+    // the outer guard rather than the everyday path.
+    serverActions: { bodySizeLimit: "12mb" },
   },
 
   async headers() {

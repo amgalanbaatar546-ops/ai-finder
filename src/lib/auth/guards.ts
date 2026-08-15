@@ -1,6 +1,6 @@
 import "server-only";
 
-import { UserRole } from "@prisma/client";
+import { Locale, type MembershipTier, UserRole } from "@prisma/client";
 import { redirect } from "next/navigation";
 import { cache } from "react";
 
@@ -33,8 +33,15 @@ export interface SessionUser {
   name: string | null;
   image: string | null;
   role: UserRole;
-  membershipTier: string;
+  /**
+   * The enum, not `string`. It selects the commission band in the landed-cost
+   * engine, so a widened type here would let any string reach a fee lookup that
+   * silently matches nothing — and an unpriced offer is indistinguishable from
+   * a marketplace outage by the time it reaches the UI.
+   */
+  membershipTier: MembershipTier;
   emailVerified: boolean;
+  locale: Locale;
 }
 
 /**
@@ -54,6 +61,7 @@ export const getCurrentUser = cache(async (): Promise<SessionUser | null> => {
     role: session.user.role,
     membershipTier: session.user.membershipTier,
     emailVerified: session.user.isEmailVerified,
+    locale: session.user.locale ?? Locale.MN,
   };
 });
 

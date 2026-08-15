@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import { mn } from "@/i18n/dictionaries/mn";
+
 /**
  * Auth input schemas.
  *
@@ -7,12 +9,20 @@ import { z } from "zod";
  * the Server Action. One definition means client and server can never disagree
  * about what is valid — the class of bug where a form accepts input the backend
  * then rejects with an unhelpful error.
+ *
+ * Messages are read from the default dictionary rather than written inline.
+ * Zod resolves them once at module load, so they cannot be per-request
+ * localised here; when a second locale ships, the action layer will map an
+ * issue's `code` to a translated message. Sourcing them from the dictionary now
+ * means no English string is left stranded in a validator.
  */
+
+const messages = mn.validation;
 
 export const emailSignInSchema = z.object({
   email: z
-    .email("Enter a valid email address.")
-    .max(254, "That email address is too long.")
+    .email(messages.emailInvalid)
+    .max(254, messages.emailTooLong)
     .transform((value) => value.trim().toLowerCase()),
   /**
    * Where to land after sign-in. Constrained to a site-relative path:
@@ -23,7 +33,7 @@ export const emailSignInSchema = z.object({
   callbackUrl: z
     .string()
     .refine((value) => value.startsWith("/") && !value.startsWith("//"), {
-      message: "Invalid redirect target.",
+      message: messages.invalidRedirect,
     })
     .optional(),
 });

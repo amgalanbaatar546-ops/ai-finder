@@ -9,7 +9,8 @@ import {
   AccordionItem,
   AccordionTrigger,
 } from "@/components/ui/accordion";
-import { FAQS } from "@/features/marketing/content";
+import { FAQ_IDS } from "@/features/marketing/content";
+import type { Dictionary } from "@/i18n";
 
 /**
  * FAQ.
@@ -18,28 +19,28 @@ import { FAQS } from "@/features/marketing/content";
  * accordion whose answers all expand pushes the page height around
  * unpredictably and makes the section hard to scan.
  *
- * The same `FAQS` array feeds the FAQPage structured data emitted by the page's
- * metadata, so the rich result Google shows can never drift from what a visitor
+ * The same dictionary entries feed the FAQPage structured data emitted by the
+ * page, so the rich result Google shows can never drift from what a visitor
  * actually reads.
  */
-export function Faq() {
+export function Faq({ dict }: { dict: Dictionary["faq"] }) {
   return (
     <Section id="faq">
       <Container size="narrow">
         <Reveal>
           <SectionHeading
-            eyebrow="FAQ"
-            title="Questions, answered"
-            description="Everything worth knowing before your first order."
+            eyebrow={dict.eyebrow}
+            title={dict.title}
+            description={dict.description}
           />
         </Reveal>
 
         <Reveal delay={0.08}>
           <Accordion type="single" collapsible className="mt-14 w-full">
-            {FAQS.map((faq, index) => (
-              <AccordionItem key={faq.question} value={`faq-${index}`}>
-                <AccordionTrigger>{faq.question}</AccordionTrigger>
-                <AccordionContent>{faq.answer}</AccordionContent>
+            {FAQ_IDS.map((id) => (
+              <AccordionItem key={id} value={id}>
+                <AccordionTrigger>{dict.items[id].question}</AccordionTrigger>
+                <AccordionContent>{dict.items[id].answer}</AccordionContent>
               </AccordionItem>
             ))}
           </Accordion>

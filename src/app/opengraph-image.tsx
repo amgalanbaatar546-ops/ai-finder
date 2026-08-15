@@ -1,16 +1,23 @@
 import { ImageResponse } from "next/og";
 
 import { siteConfig } from "@/config/site";
+import { getDictionary } from "@/i18n";
 
 /**
  * Social share card, generated at build time.
  *
  * Generating rather than shipping a PNG keeps the image in sync with the copy
  * automatically — a hand-made asset silently goes stale the first time the
- * tagline changes. Only system fonts and inline styles are available in this
- * runtime, so the styling is intentionally plain.
+ * tagline changes.
+ *
+ * Only system fonts are available in this runtime. That is acceptable for
+ * Cyrillic here because the rendering happens on the server, where a Cyrillic-
+ * capable face is present; if a future design calls for Geist specifically, the
+ * font file must be loaded and passed through `ImageResponse`'s `fonts` option.
  */
-export const alt = `${siteConfig.name} — ${siteConfig.tagline}`;
+const dict = getDictionary();
+
+export const alt = `${dict.meta.name} — ${dict.meta.tagline}`;
 export const size = { width: 1200, height: 630 };
 export const contentType = "image/png";
 
@@ -50,19 +57,16 @@ export default function OpengraphImage() {
       <div style={{ display: "flex", flexDirection: "column", gap: 24 }}>
         <div
           style={{
-            fontSize: 76,
+            fontSize: 68,
             fontWeight: 700,
-            lineHeight: 1.05,
+            lineHeight: 1.08,
             letterSpacing: "-0.03em",
-            maxWidth: 900,
+            maxWidth: 940,
           }}
         >
-          Upload a photo. Find the cheapest price worldwide.
+          {dict.meta.ogHeadline}
         </div>
-        <div style={{ fontSize: 30, opacity: 0.85, maxWidth: 820 }}>
-          Compare global marketplaces and order directly to Mongolia — shipping and customs
-          included.
-        </div>
+        <div style={{ fontSize: 28, opacity: 0.85, maxWidth: 860 }}>{dict.meta.ogSubline}</div>
       </div>
     </div>,
     size,

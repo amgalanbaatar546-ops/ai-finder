@@ -1,4 +1,4 @@
-import type { MembershipTier, UserRole, UserStatus } from "@prisma/client";
+import type { Locale, MembershipTier, UserRole, UserStatus } from "@prisma/client";
 import type { DefaultSession } from "next-auth";
 
 /**
@@ -27,6 +27,8 @@ declare module "next-auth" {
       status: UserStatus;
       membershipTier: MembershipTier;
       isEmailVerified: boolean;
+      /** Drives dictionary selection — see `src/i18n/server.ts`. */
+      locale: Locale;
     } & DefaultSession["user"];
   }
 }
@@ -36,6 +38,7 @@ declare module "@auth/core/adapters" {
     role: UserRole;
     status: UserStatus;
     membershipTier: MembershipTier;
+    locale: Locale;
   }
 }
 

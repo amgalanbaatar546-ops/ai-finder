@@ -11,14 +11,9 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import type { Dictionary } from "@/i18n";
 
-const OPTIONS = [
-  { value: "light", label: "Light", icon: Sun },
-  { value: "dark", label: "Dark", icon: Moon },
-  { value: "system", label: "System", icon: Monitor },
-] as const;
-
-export function ThemeToggle() {
+export function ThemeToggle({ dict }: { dict: Dictionary["header"] }) {
   const { theme, setTheme, resolvedTheme } = useTheme();
   const [mounted, setMounted] = useState(false);
 
@@ -26,6 +21,12 @@ export function ThemeToggle() {
   // before hydration guarantees a mismatch. Rendering a stable placeholder of
   // identical size avoids both the hydration error and any layout shift.
   useEffect(() => setMounted(true), []);
+
+  const options = [
+    { value: "light", label: dict.themeLight, icon: Sun },
+    { value: "dark", label: dict.themeDark, icon: Moon },
+    { value: "system", label: dict.themeSystem, icon: Monitor },
+  ] as const;
 
   if (!mounted) {
     return <Button variant="ghost" size="icon-sm" aria-hidden className="opacity-0" />;
@@ -36,12 +37,12 @@ export function ThemeToggle() {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="ghost" size="icon-sm" aria-label="Change theme">
+        <Button variant="ghost" size="icon-sm" aria-label={dict.changeTheme}>
           <Icon className="size-4" />
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="min-w-[9rem]">
-        {OPTIONS.map((option) => (
+        {options.map((option) => (
           <DropdownMenuItem
             key={option.value}
             onSelect={() => setTheme(option.value)}

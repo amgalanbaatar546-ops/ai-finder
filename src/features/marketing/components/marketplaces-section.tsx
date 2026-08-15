@@ -1,17 +1,20 @@
+import { MarketplaceSlug } from "@prisma/client";
+
 import { Container, Section } from "@/components/shared/container";
 import { Reveal } from "@/components/shared/reveal";
 import { SectionHeading } from "@/components/shared/section-heading";
 import { MARKETPLACES } from "@/constants/marketplaces";
+import type { Dictionary } from "@/i18n";
 
-export function MarketplacesSection() {
+export function MarketplacesSection({ dict }: { dict: Dictionary["marketplaces"] }) {
   return (
     <Section id="marketplaces">
       <Container>
         <Reveal>
           <SectionHeading
-            eyebrow="Coverage"
-            title="One search across the world's marketplaces"
-            description="We compare the same product across major marketplaces in seven source countries, then convert every price into tögrög so the comparison is genuinely like-for-like."
+            eyebrow={dict.eyebrow}
+            title={dict.title}
+            description={dict.description}
           />
         </Reveal>
 
@@ -22,7 +25,13 @@ export function MarketplacesSection() {
                 <span aria-hidden className="text-xl">
                   {marketplace.flag}
                 </span>
-                <span className="text-sm font-medium">{marketplace.name}</span>
+                <span className="text-sm font-medium">
+                  {/* Marketplace names are proper nouns and stay untranslated;
+                      the one generic entry is resolved from the dictionary. */}
+                  {marketplace.slug === MarketplaceSlug.MONGOLIAN_LOCAL
+                    ? dict.localStores
+                    : marketplace.name}
+                </span>
               </div>
             </Reveal>
           ))}
@@ -34,9 +43,7 @@ export function MarketplacesSection() {
               we do not control. Saying so here is better than a customer
               discovering it after signing up. */}
           <p className="mx-auto mt-10 max-w-2xl text-center text-sm leading-relaxed text-muted-foreground">
-            Marketplace coverage is rolling out progressively as each integration is approved. Where
-            a marketplace offers no public search API, our team sources it manually — you can always
-            send us a product link directly.
+            {dict.note}
           </p>
         </Reveal>
       </Container>

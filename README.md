@@ -121,6 +121,18 @@ is the real boundary, and it also covers Server Actions, which middleware never 
 rate limiting, logging and error mapping in the correct order, so the safe path is the short
 one and an action cannot silently omit its authorisation check.
 
+**The interface is Mongolian; English is one file away.** Every user-facing
+string lives in `src/i18n/dictionaries/mn.ts`, and the `Dictionary` type is derived
+from it. Components hold ids and icons, never copy. Adding English means creating
+`en.ts` typed as `Dictionary` — every missing key is then a build error, so a
+half-translated locale cannot ship. Locale resolves from the signed-in user's
+`User.locale` and falls back to Mongolian.
+
+**`next dev` and `next build` use separate output directories.** Turbopack (dev)
+and webpack (build) write incompatible artifacts, and sharing one `.next` breaks
+the dev server with a misleading font module-resolution error. Dev writes to
+`.next-dev`; production is unchanged at `.next`. See `distDir` in `next.config.ts`.
+
 **Money is `Decimal`, never `float`.** Every monetary column is Postgres `numeric`. Prices
 carry four decimal places (marketplaces quote sub-cent unit prices), FX rates carry eight.
 Percentages are stored as fractions.

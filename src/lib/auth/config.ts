@@ -6,10 +6,11 @@ import Google from "next-auth/providers/google";
 import Resend from "next-auth/providers/resend";
 
 import { MagicLinkEmail } from "@/emails/magic-link-email";
+import { mn } from "@/i18n/dictionaries/mn";
 import { routes } from "@/constants/routes";
 import { hashIp } from "@/lib/crypto";
 import { sendEmail } from "@/lib/email/client";
-import { env, features } from "@/lib/env";
+import { env, features, isProduction } from "@/lib/env";
 import { logger } from "@/lib/logger";
 import { prisma } from "@/lib/prisma";
 
@@ -66,9 +67,27 @@ function buildProviders(): NextAuthConfig["providers"] {
       from: env.EMAIL_FROM,
       maxAge: MAGIC_LINK_TTL_MINUTES * 60,
       async sendVerificationRequest({ identifier, url }) {
+        // Without a Resend key the transport only records that a message was
+        // dropped — it never sees the link, and should not, since it carries
+        // every email in the product. Printing the sign-in URL is a deliberate
+        // development affordance, and the one that makes the promise above
+        // true: the flow is completable with no credentials at all. It cannot
+        // fire in production, where `sendEmail` throws on a missing key rather
+        // than writing a live sign-in link into a server log.
+        if (!features.transactionalEmail && !isProduction) {
+          logger.warn("auth.magic_link_not_emailed", {
+            to: identifier,
+            url,
+            hint: "Open this URL to sign in. Set RESEND_API_KEY to deliver it by email instead.",
+          });
+        }
+
         await sendEmail({
           to: identifier,
-          subject: "Your sign-in link",
+          // A sign-in request carries no session, so the recipient's stored
+          // language is unknown at this point — the default locale is correct
+          // here, and Phase 5 can look the preference up by address.
+          subject: mn.email.magicLink.subject,
           react: MagicLinkEmail({
             url,
             email: identifier,
@@ -145,6 +164,7 @@ export const authConfig = {
       session.user.status = user.status;
       session.user.membershipTier = user.membershipTier;
       session.user.isEmailVerified = user.emailVerified !== null;
+      session.user.locale = user.locale;
       return session;
     },
   },

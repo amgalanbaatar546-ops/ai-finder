@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  formatCurrency,
   formatDayRange,
   formatFileSize,
   formatPercent,
@@ -9,28 +10,51 @@ import {
 } from "@/utils/format";
 
 /**
- * Currency assertions use `toContain` rather than exact string equality: `Intl`
- * emits a non-breaking space between symbol and value, and the exact glyph
- * varies by ICU version. Asserting on the digits keeps the test meaningful
- * without making it fail on a Node upgrade.
+ * Currency assertions mostly use `toContain` rather than exact string equality:
+ * the digits are what carries the meaning, and grouping wording still comes
+ * from ICU, which shifts between Node versions.
+ *
+ * The symbol is the exception — it is pinned exactly, because it is ours rather
+ * than ICU's and both sides of a hydration boundary must print it identically.
+ *
+ * The default locale is `mn-MN`, so these also pin the Mongolian output — the
+ * compact suffix is "сая", not "M", and getting that wrong would print a
+ * misleading price to every customer.
  */
 describe("formatCurrency", () => {
-  it("renders tögrög with no decimal places", async () => {
-    const { formatCurrency } = await import("@/utils/format");
+  it("renders tögrög with no decimal places", () => {
     const output = formatCurrency(1_273_000, "MNT");
 
     expect(output).toContain("1,273,000");
     expect(output).not.toContain(".00");
   });
 
-  it("renders USD with two decimal places", async () => {
-    const { formatCurrency } = await import("@/utils/format");
+  it("prints the tögrög symbol whatever currency data the runtime carries", () => {
+    // Regression guard for a hydration mismatch: a runtime with no Mongolian
+    // currency data falls back to the ISO code, so the server rendered
+    // "₮ 145,000" and the browser "MNT 145,000" and React threw away the
+    // server tree. `en-US` is exactly that runtime, reproducibly — its ICU has
+    // no ₮ for MNT — so both calls below must still agree, down to the space.
+    expect(formatCurrency(145_000, "MNT")).toBe("₮\u00a0145,000");
+    expect(formatCurrency(145_000, "MNT", { locale: "en-US" })).toBe("₮\u00a0145,000");
+  });
+
+  it("renders USD with two decimal places", () => {
     expect(formatCurrency(42.5, "USD")).toContain("42.50");
   });
 
-  it("keeps zero-decimal currencies intact when compacted", async () => {
-    const { formatCurrency } = await import("@/utils/format");
-    expect(formatCurrency(1_500_000, "MNT", { compact: true })).toMatch(/1\.5M/);
+  it("keeps one significant fraction digit when compacting a zero-decimal currency", () => {
+    // Regression guard: applying MNT's zero-decimal rule to compact notation
+    // rounded ₮1,500,000 up to "₮2 сая".
+    expect(formatCurrency(1_500_000, "MNT", { compact: true })).toMatch(/1[.,]5/);
+  });
+
+  it("uses Mongolian compact wording by default", () => {
+    expect(formatCurrency(1_500_000, "MNT", { compact: true })).toContain("сая");
+  });
+
+  it("honours an explicit locale override", () => {
+    expect(formatCurrency(1_500_000, "MNT", { compact: true, locale: "en-US" })).toMatch(/1\.5M/);
   });
 });
 
@@ -42,22 +66,28 @@ describe("formatPercent", () => {
   });
 });
 
+/**
+ * The unit word is injected from the dictionary rather than baked into the
+ * helper, so these tests pass the same labels a component would.
+ */
 describe("formatDayRange", () => {
+  const labels = { days: "хоног", unavailable: "Тооцоолол алга" };
+
   it("collapses an identical range to a single figure", () => {
-    expect(formatDayRange(5, 5)).toBe("5 days");
+    expect(formatDayRange(5, 5, labels)).toBe("5 хоног");
   });
 
   it("renders a span with an en dash", () => {
-    expect(formatDayRange(3, 7)).toBe("3–7 days");
+    expect(formatDayRange(3, 7, labels)).toBe("3–7 хоног");
   });
 
   it("tolerates a half-known range", () => {
-    expect(formatDayRange(4, null)).toBe("4 days");
-    expect(formatDayRange(null, 9)).toBe("9 days");
+    expect(formatDayRange(4, null, labels)).toBe("4 хоног");
+    expect(formatDayRange(null, 9, labels)).toBe("9 хоног");
   });
 
   it("never invents an estimate it does not have", () => {
-    expect(formatDayRange(null, null)).toBe("Estimate unavailable");
+    expect(formatDayRange(null, null, labels)).toBe("Тооцоолол алга");
   });
 });
 
@@ -72,11 +102,16 @@ describe("truncate", () => {
     expect(result.length).toBeLessThanOrEqual(31);
     expect(result).not.toContain("cancell…");
   });
+
+  it("handles Cyrillic product names", () => {
+    const result = truncate("Утасгүй чихэвч шуугиан намсгах функцтэй загвар", 20);
+    expect(result.endsWith("…")).toBe(true);
+  });
 });
 
 describe("initialsOf", () => {
   it("uses both parts of a full name", () => {
-    expect(initialsOf("Bat Erdene", null)).toBe("BE");
+    expect(initialsOf("Бат Эрдэнэ", null)).toBe("БЭ");
   });
 
   it("falls back to the email local part", () => {

@@ -329,7 +329,9 @@ model User {
   membershipStartedAt DateTime?
   membershipExpiresAt DateTime?
 
-  locale            Locale @default(EN)
+  /// Mongolian by default — the product is built for Mongolia, so Mongolian is
+  /// the native language rather than a translation of an English original.
+  locale            Locale @default(MN)
   preferredCurrency String @default("MNT") @db.Char(3)
 
   marketingOptIn Boolean @default(false)

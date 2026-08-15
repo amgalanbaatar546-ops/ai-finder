@@ -17,6 +17,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { routes } from "@/constants/routes";
+import type { Dictionary } from "@/i18n";
 import { initialsOf } from "@/utils/format";
 
 export interface UserMenuProps {
@@ -26,15 +27,16 @@ export interface UserMenuProps {
     image: string | null;
     isStaff: boolean;
   };
+  dict: Dictionary["userMenu"];
 }
 
-export function UserMenu({ user }: UserMenuProps) {
+export function UserMenu({ user, dict }: UserMenuProps) {
   const [isSigningOut, startTransition] = useTransition();
 
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="ghost" size="icon-sm" className="rounded-full" aria-label="Account menu">
+        <Button variant="ghost" size="icon-sm" className="rounded-full" aria-label={dict.label}>
           <Avatar className="size-8">
             {user.image ? <AvatarImage src={user.image} alt="" /> : null}
             <AvatarFallback>{initialsOf(user.name, user.email)}</AvatarFallback>
@@ -56,25 +58,25 @@ export function UserMenu({ user }: UserMenuProps) {
           <DropdownMenuItem asChild>
             <Link href={routes.dashboard}>
               <LayoutDashboard />
-              Dashboard
+              {dict.dashboard}
             </Link>
           </DropdownMenuItem>
           <DropdownMenuItem asChild>
             <Link href={routes.orders}>
               <Package />
-              My orders
+              {dict.orders}
             </Link>
           </DropdownMenuItem>
           <DropdownMenuItem asChild>
             <Link href={routes.profile}>
               <User />
-              Profile
+              {dict.profile}
             </Link>
           </DropdownMenuItem>
           <DropdownMenuItem asChild>
             <Link href={routes.settings}>
               <Settings />
-              Settings
+              {dict.settings}
             </Link>
           </DropdownMenuItem>
         </DropdownMenuGroup>
@@ -85,7 +87,7 @@ export function UserMenu({ user }: UserMenuProps) {
             <DropdownMenuItem asChild>
               <Link href={routes.admin}>
                 <ShieldCheck />
-                Admin panel
+                {dict.adminPanel}
               </Link>
             </DropdownMenuItem>
           </>
@@ -106,7 +108,7 @@ export function UserMenu({ user }: UserMenuProps) {
           }}
         >
           <LogOut />
-          {isSigningOut ? "Signing out…" : "Sign out"}
+          {isSigningOut ? dict.signingOut : dict.signOut}
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>

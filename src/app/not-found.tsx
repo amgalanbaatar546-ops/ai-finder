@@ -3,8 +3,11 @@ import Link from "next/link";
 import { Logo } from "@/components/shared/logo";
 import { Button } from "@/components/ui/button";
 import { routes } from "@/constants/routes";
+import { getRequestDictionary } from "@/i18n/server";
 
-export default function NotFound() {
+export default async function NotFound() {
+  const dict = await getRequestDictionary();
+
   return (
     <div className="flex min-h-screen flex-col items-center justify-center gap-8 px-5 text-center">
       <Logo />
@@ -16,19 +19,18 @@ export default function NotFound() {
         >
           404
         </p>
-        <h1 className="text-2xl font-semibold tracking-[-0.02em]">This page doesn&apos;t exist</h1>
+        <h1 className="text-2xl font-semibold tracking-[-0.02em]">{dict.notFound.title}</h1>
         <p className="max-w-md leading-relaxed text-pretty text-muted-foreground">
-          The link may be broken, or the page may have moved. Let&apos;s get you back to finding
-          better prices.
+          {dict.notFound.description}
         </p>
       </div>
 
       <div className="flex flex-col gap-3 sm:flex-row">
         <Button asChild>
-          <Link href={routes.home}>Back to home</Link>
+          <Link href={routes.home}>{dict.common.backToHome}</Link>
         </Button>
         <Button variant="ghost" asChild>
-          <Link href={routes.dashboard}>Go to dashboard</Link>
+          <Link href={routes.dashboard}>{dict.common.goToDashboard}</Link>
         </Button>
       </div>
     </div>

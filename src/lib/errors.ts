@@ -14,6 +14,20 @@
  *                   message, because internal detail is an information leak.
  */
 
+import { mn } from "@/i18n/dictionaries/mn";
+
+/**
+ * Default messages come from the dictionary so no user-visible English is
+ * stranded in the error layer. They are read at module load from the default
+ * locale, which is correct for the message a customer sees today; when a second
+ * locale ships, the action layer will translate by `code` — which is precisely
+ * why every error carries a stable machine-readable code alongside its text.
+ */
+// Widened to `string`: the dictionary is `as const`, so without this every
+// default would narrow to its own literal type and refuse a custom message.
+const messages: Record<keyof typeof mn.errors, string> = mn.errors;
+const validationMessage: string = mn.validation.checkFields;
+
 export const ErrorCode = {
   VALIDATION: "VALIDATION_ERROR",
   UNAUTHORIZED: "UNAUTHORIZED",
@@ -62,31 +76,39 @@ export class AppError extends Error {
 }
 
 export class ValidationError extends AppError {
-  constructor(message = "The submitted data is invalid.", fieldErrors?: FieldErrors) {
+  constructor(message: string = validationMessage, fieldErrors?: FieldErrors) {
     super(message, { code: ErrorCode.VALIDATION, httpStatus: 422, fieldErrors });
   }
 }
 
 export class UnauthorizedError extends AppError {
-  constructor(message = "You must be signed in to do that.") {
+  constructor(message: string = messages.unauthorized) {
     super(message, { code: ErrorCode.UNAUTHORIZED, httpStatus: 401 });
   }
 }
 
 export class ForbiddenError extends AppError {
-  constructor(message = "You do not have permission to do that.") {
+  constructor(message: string = messages.forbidden) {
     super(message, { code: ErrorCode.FORBIDDEN, httpStatus: 403 });
   }
 }
 
+/**
+ * `resource` is developer-facing and goes to the logs; `message` is what the
+ * customer reads. Interpolating an internal model name into user-visible copy
+ * would leak schema detail and produce untranslatable English either way.
+ */
 export class NotFoundError extends AppError {
-  constructor(resource = "Resource") {
-    super(`${resource} was not found.`, { code: ErrorCode.NOT_FOUND, httpStatus: 404 });
+  readonly resource: string;
+
+  constructor(resource = "Resource", message: string = messages.notFound) {
+    super(message, { code: ErrorCode.NOT_FOUND, httpStatus: 404 });
+    this.resource = resource;
   }
 }
 
 export class ConflictError extends AppError {
-  constructor(message = "That action conflicts with the current state.") {
+  constructor(message: string = messages.conflict) {
     super(message, { code: ErrorCode.CONFLICT, httpStatus: 409 });
   }
 }
@@ -94,7 +116,7 @@ export class ConflictError extends AppError {
 export class RateLimitError extends AppError {
   readonly retryAfterSeconds: number;
 
-  constructor(retryAfterSeconds: number, message = "Too many requests. Please slow down.") {
+  constructor(retryAfterSeconds: number, message: string = messages.rateLimited) {
     super(message, { code: ErrorCode.RATE_LIMITED, httpStatus: 429 });
     this.retryAfterSeconds = retryAfterSeconds;
   }
@@ -108,7 +130,7 @@ export class RateLimitError extends AppError {
 export class ExternalServiceError extends AppError {
   readonly service: string;
 
-  constructor(service: string, message = "An upstream service is unavailable.", cause?: unknown) {
+  constructor(service: string, message: string = messages.external, cause?: unknown) {
     super(message, { code: ErrorCode.EXTERNAL_SERVICE, httpStatus: 502, cause });
     this.service = service;
   }
@@ -120,11 +142,15 @@ export class ExternalServiceError extends AppError {
  * deliberate, honest signal rather than fabricated data.
  */
 export class NotImplementedError extends AppError {
-  constructor(what: string) {
-    super(`${what} is not implemented yet.`, {
+  /** Which integration is pending — for logs and the admin panel, not the UI. */
+  readonly feature: string;
+
+  constructor(feature: string, message: string = messages.notImplemented) {
+    super(message, {
       code: ErrorCode.NOT_IMPLEMENTED,
       httpStatus: 501,
     });
+    this.feature = feature;
   }
 }
 
@@ -148,7 +174,7 @@ export function toAppError(error: unknown): AppError {
     });
   }
 
-  return new AppError("An unexpected error occurred.", {
+  return new AppError(messages.generic, {
     code: ErrorCode.INTERNAL,
     isOperational: false,
     cause: error,
@@ -157,5 +183,5 @@ export function toAppError(error: unknown): AppError {
 
 /** Message safe to render to an end user. */
 export function toPublicMessage(error: AppError): string {
-  return error.isOperational ? error.message : "Something went wrong. Please try again.";
+  return error.isOperational ? error.message : messages.generic;
 }

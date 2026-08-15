@@ -1,12 +1,16 @@
 import { Button, Link, Section, Text } from "@react-email/components";
 
 import { EmailLayout, emailTheme } from "@/emails/components/email-layout";
+import { getDictionary, interpolate } from "@/i18n";
+import { DEFAULT_LOCALE, type AppLocale } from "@/i18n/config";
 
 export interface MagicLinkEmailProps {
   url: string;
   /** Shown so the recipient can confirm the link was meant for this address. */
   email: string;
   expiresInMinutes: number;
+  /** Recipient's language. Defaults to Mongolian for a first-time sign-in. */
+  locale?: AppLocale;
 }
 
 const styles = {
@@ -43,34 +47,38 @@ const styles = {
   },
 } as const;
 
-export function MagicLinkEmail({ url, email, expiresInMinutes }: MagicLinkEmailProps) {
+export function MagicLinkEmail({
+  url,
+  email,
+  expiresInMinutes,
+  locale = DEFAULT_LOCALE,
+}: MagicLinkEmailProps) {
+  const dict = getDictionary(locale);
+  const copy = dict.email.magicLink;
+
   return (
-    <EmailLayout preview="Your sign-in link is ready">
-      <Text style={styles.heading}>Sign in to your account</Text>
+    <EmailLayout preview={copy.preview} locale={locale}>
+      <Text style={styles.heading}>{copy.heading}</Text>
 
       <Text style={styles.paragraph}>
-        Click the button below to sign in as <strong>{email}</strong>. This link expires in{" "}
-        {expiresInMinutes} minutes and can only be used once.
+        {interpolate(copy.body, { email, minutes: expiresInMinutes })}
       </Text>
 
       <Section>
         <Button href={url} style={styles.button}>
-          Sign in
+          {copy.button}
         </Button>
       </Section>
 
       <Text style={styles.fallback}>
-        If the button does not work, paste this address into your browser:
+        {copy.fallback}
         <br />
         <Link href={url} style={{ color: emailTheme.primary }}>
           {url}
         </Link>
       </Text>
 
-      <Text style={styles.fallback}>
-        Didn&apos;t request this? You can safely ignore this email — nobody can access your account
-        without the link above.
-      </Text>
+      <Text style={styles.fallback}>{copy.ignore}</Text>
     </EmailLayout>
   );
 }

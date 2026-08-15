@@ -15,7 +15,7 @@ export function LogoMark({ className }: { className?: string }) {
     <span
       className={cn(
         "relative flex size-8 items-center justify-center rounded-[10px]",
-        "bg-gradient-to-br from-primary to-accent text-white shadow-glow",
+        "bg-linear-to-br from-primary to-accent text-white shadow-glow",
         className,
       )}
       aria-hidden

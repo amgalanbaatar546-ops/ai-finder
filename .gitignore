@@ -15,6 +15,8 @@
 
 # next.js
 /.next/
+# Turbopack's dev build directory — see the `distDir` note in next.config.ts.
+/.next-dev/
 /out/
 
 # production

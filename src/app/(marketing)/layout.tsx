@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 
 import { SiteFooter } from "@/components/layout/site-footer";
 import { SiteHeader } from "@/components/layout/site-header";
+import { getRequestDictionary } from "@/i18n/server";
 import { getCurrentUser } from "@/lib/auth/guards";
 import { isStaffRole } from "@/lib/auth/permissions";
 
@@ -14,11 +15,18 @@ import { isStaffRole } from "@/lib/auth/permissions";
  * browser for no reason — and role is an authorisation input, not display data.
  */
 export default async function MarketingLayout({ children }: { children: ReactNode }) {
-  const user = await getCurrentUser();
+  const [user, dict] = await Promise.all([getCurrentUser(), getRequestDictionary()]);
 
   return (
     <div className="flex min-h-screen flex-col">
       <SiteHeader
+        dict={{
+          nav: dict.nav,
+          header: dict.header,
+          userMenu: dict.userMenu,
+          signIn: dict.common.signIn,
+          getStarted: dict.common.getStarted,
+        }}
         user={
           user
             ? {
@@ -35,7 +43,7 @@ export default async function MarketingLayout({ children }: { children: ReactNod
         {children}
       </main>
 
-      <SiteFooter />
+      <SiteFooter dict={dict} />
     </div>
   );
 }

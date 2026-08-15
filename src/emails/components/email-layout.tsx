@@ -12,15 +12,22 @@ import {
 import type { ReactNode } from "react";
 
 import { siteConfig } from "@/config/site";
+import { getDictionary } from "@/i18n";
+import { DEFAULT_LOCALE, LOCALE_TAGS, type AppLocale } from "@/i18n/config";
 
 /**
  * Shared chrome for every transactional email.
  *
  * Styles are inline objects rather than Tailwind classes on purpose: Outlook
  * and several Asian webmail clients strip `<style>` blocks entirely, and inline
- * attributes are the only rendering that is universally honoured. The brand
- * tokens are duplicated here as literals for the same reason — an email cannot
- * read a CSS custom property.
+ * attributes are the only rendering universally honoured. The brand tokens are
+ * duplicated here as literals for the same reason — an email cannot read a CSS
+ * custom property.
+ *
+ * The font stack deliberately leads with system faces: Geist is not installed
+ * on a recipient's machine and webfonts are blocked by most mail clients, so
+ * the practical choice is between a system font that renders Cyrillic
+ * correctly and a fallback chosen at random by the client.
  */
 
 const brand = {
@@ -70,12 +77,15 @@ const styles = {
 export interface EmailLayoutProps {
   /** Inbox preview line. Without it, clients show the first body text instead. */
   preview: string;
+  locale?: AppLocale;
   children: ReactNode;
 }
 
-export function EmailLayout({ preview, children }: EmailLayoutProps) {
+export function EmailLayout({ preview, locale = DEFAULT_LOCALE, children }: EmailLayoutProps) {
+  const dict = getDictionary(locale);
+
   return (
-    <Html lang="en">
+    <Html lang={LOCALE_TAGS[locale]}>
       <Head />
       <Preview>{preview}</Preview>
       <Body style={styles.body}>
@@ -88,14 +98,14 @@ export function EmailLayout({ preview, children }: EmailLayoutProps) {
 
           <Section>
             <Text style={styles.footerText}>
-              {siteConfig.name} — global shopping, delivered to Mongolia.
+              {siteConfig.name} — {dict.email.layout.footerTagline}
             </Text>
             <Text style={styles.footerText}>
-              Questions? Reply to this email or contact{" "}
+              {dict.email.layout.supportPrefix}{" "}
               <Link href={`mailto:${siteConfig.supportEmail}`} style={{ color: brand.primary }}>
                 {siteConfig.supportEmail}
-              </Link>
-              .
+              </Link>{" "}
+              {dict.email.layout.supportSuffix}
             </Text>
           </Section>
         </Container>
